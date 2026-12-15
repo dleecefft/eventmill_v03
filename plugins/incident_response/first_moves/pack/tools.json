@@ -1,0 +1,96 @@
+{
+  "_about": "What the SOC can query and what it may do. Demo values from the incident assist design (sections 7 and 11). Replace during prep.",
+  "reviewed": "2026-12-13",
+  "query_tools": [
+    {
+      "tool_id": "defender_xdr",
+      "kind": "edr",
+      "query_language": "kql",
+      "tables": [
+        {
+          "name": "DeviceProcessEvents",
+          "fields": ["Timestamp", "DeviceName", "AccountName", "FileName", "ProcessCommandLine", "InitiatingProcessFileName", "InitiatingProcessAccountName"]
+        },
+        {
+          "name": "DeviceFileEvents",
+          "fields": ["Timestamp", "DeviceName", "ActionType", "FileName", "FolderPath", "InitiatingProcessFileName", "InitiatingProcessAccountName"]
+        },
+        {
+          "name": "DeviceNetworkEvents",
+          "fields": ["Timestamp", "DeviceName", "RemoteIP", "RemotePort", "InitiatingProcessFileName"]
+        }
+      ]
+    },
+    {
+      "tool_id": "oracle_audit",
+      "kind": "database_audit",
+      "query_language": "sql",
+      "tables": [
+        {
+          "name": "UNIFIED_AUDIT_TRAIL",
+          "fields": ["EVENT_TIMESTAMP", "DBUSERNAME", "OS_USERNAME", "USERHOST", "ACTION_NAME", "OBJECT_NAME", "RETURN_CODE"]
+        }
+      ]
+    },
+    {
+      "tool_id": "nginx_access_logs",
+      "kind": "web_logs",
+      "query_language": "text_search",
+      "tables": [
+        {
+          "name": "access.log",
+          "fields": ["time", "client_ip", "method", "path", "status", "bytes", "user_agent"]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "edr_isolate_host": {
+      "label": "Isolate host",
+      "approver": "analyst",
+      "reversible": true,
+      "time_to_effect": "under 1 minute",
+      "preserve_first": "Isolation keeps memory; do not power off",
+      "procedure": [
+        "Open the device page for the host in the Defender XDR console",
+        "Choose Isolate device, full isolation",
+        "Record the time and your name in the case"
+      ]
+    },
+    "revoke_account": {
+      "label": "Revoke account or credential",
+      "approver": "analyst",
+      "reversible": true,
+      "time_to_effect": "under 5 minutes",
+      "preserve_first": "Export the account's last hour of audit trail first if it takes under a minute",
+      "procedure": [
+        "Lock the account in the system that owns it",
+        "End its active sessions",
+        "Record the time and the dependent applications in the case"
+      ]
+    },
+    "take_down_application": {
+      "label": "Take down application",
+      "approver": "incident_lead",
+      "reversible": true,
+      "time_to_effect": "minutes",
+      "preserve_first": "Snapshot the host before stopping services",
+      "procedure": [
+        "Call the incident lead for approval",
+        "Stop the web service using the site runbook",
+        "Record the time and approver in the case"
+      ]
+    },
+    "block_source_ip": {
+      "label": "Block source address at the edge",
+      "approver": "analyst",
+      "reversible": true,
+      "time_to_effect": "minutes",
+      "preserve_first": "None needed",
+      "procedure": [
+        "Add the address to the edge firewall deny list",
+        "Expect the attacker to rotate addresses; this buys minutes, not safety"
+      ]
+    }
+  }
+}

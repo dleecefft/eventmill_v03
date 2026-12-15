@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["action"],
+  "properties": {
+    "action": {"type": "string", "enum": ["respond", "check_pack", "pack_template"]},
+    "mode": {"type": "string", "enum": ["llm", "fallback"]},
+    "fallback_reason": {"type": ["string", "null"]},
+    "decision": {"type": "string", "enum": ["contain_now", "check_first"]},
+    "card": {
+      "type": "object",
+      "required": ["stage", "decision", "containment", "next_moves", "tempo", "handoff"],
+      "properties": {
+        "alert_summary": {"type": "string"},
+        "stage": {"type": "string", "enum": ["knock", "foothold", "reach", "spread", "unclear"]},
+        "matched_rule": {"type": ["string", "null"]},
+        "signal_origin": {"type": "string", "enum": ["host_internal", "network_observed", "externally_influenced"]},
+        "system_id": {"type": ["string", "null"]},
+        "host": {"type": ["string", "null"]},
+        "unknown_system": {"type": "boolean"},
+        "needs_input": {"type": "array", "items": {"type": "string"}},
+        "decision": {
+          "type": "object",
+          "required": ["value"],
+          "properties": {
+            "value": {"type": "string", "enum": ["contain_now", "check_first"]},
+            "reason": {"type": "string"}
+          }
+        },
+        "fastest_check": {"type": ["object", "null"]},
+        "containment": {"type": "array", "items": {"type": "object"}},
+        "escalate_to_incident_lead": {"type": "array", "items": {"type": "string"}},
+        "next_moves": {"type": "array", "items": {"type": "object"}},
+        "tempo": {"type": "object"},
+        "look_elsewhere": {"type": ["string", "null"]},
+        "handoff": {"type": "string"}
+      }
+    },
+    "validator_notes": {"type": "array", "items": {"type": "string"}},
+    "llm_calls": {"type": "array", "items": {"type": "object"}},
+    "gaps": {"type": "array", "items": {"type": "string"}},
+    "files": {"type": "array", "items": {"type": "string"}},
+    "pack_dir": {"type": "string"},
+    "alert_chars": {"type": "integer"},
+    "elapsed_seconds": {"type": "number"},
+    "visualization": {"type": "string"}
+  }
+}

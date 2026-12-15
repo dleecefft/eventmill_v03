@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["respond", "check_pack", "pack_template"],
+      "default": "respond",
+      "description": "respond: alert in, card out. check_pack: list gaps in the pack. pack_template: copy the pack to output_dir for editing."
+    },
+    "alert_text": {
+      "type": "string",
+      "maxLength": 65536,
+      "description": "The pasted alert or log excerpt. Treated as untrusted evidence."
+    },
+    "alert_file": {
+      "type": "string",
+      "description": "Path to a file holding the alert, instead of alert_text."
+    },
+    "analyst_note": {
+      "type": "string",
+      "description": "Optional trusted context from the analyst, e.g. what has already been done."
+    },
+    "use_llm": {
+      "type": "boolean",
+      "default": true,
+      "description": "Set false to get the pack-rules-only card with no model call."
+    },
+    "pack_dir": {
+      "type": "string",
+      "description": "Folder holding tools.json, systems.json, contacts.json and rules.json. Default: EVENTMILL_FIRST_MOVES_PACK, else the demo pack shipped with the tool."
+    },
+    "output_dir": {
+      "type": "string",
+      "description": "pack_template only: an empty folder to copy the pack into."
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,80 @@
+{
+  "_about": "The systems that matter, how they connect, and what may be done to each. Demo values: the ISP subscriber portal from the incident assist design section 6.1. Replace during prep.",
+  "reviewed": "2026-12-13",
+  "systems": [
+    {
+      "system_id": "portal_web",
+      "name": "Subscriber portal",
+      "hostnames": ["portal-web-01"],
+      "type": "web_app",
+      "exposure": "internet",
+      "stack": ["php", "nginx", "linux"],
+      "data_classification": "pii",
+      "crown_jewel": false,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "subscriber_db", "via": "Oracle 1521 with credentials in the app config", "credentials_on_host": true},
+        {"system_id": "peer_app_1", "via": "HTTPS 443, unauthenticated upload handler", "credentials_on_host": false},
+        {"system_id": "peer_app_2", "via": "HTTPS 443, unauthenticated upload handler", "credentials_on_host": false}
+      ],
+      "permitted_actions": ["edr_isolate_host", "take_down_application", "block_source_ip"],
+      "owner": "portal_owner"
+    },
+    {
+      "system_id": "peer_app_1",
+      "name": "Billing app",
+      "hostnames": ["peer-app-01"],
+      "type": "web_app",
+      "exposure": "internal",
+      "stack": ["php", "nginx", "linux"],
+      "data_classification": "confidential",
+      "crown_jewel": false,
+      "peer_group": "app_tier",
+      "talks_to": [],
+      "permitted_actions": ["edr_isolate_host"],
+      "owner": "billing_owner"
+    },
+    {
+      "system_id": "peer_app_2",
+      "name": "Provisioning app",
+      "hostnames": ["peer-app-02"],
+      "type": "web_app",
+      "exposure": "internal",
+      "stack": ["php", "nginx", "linux"],
+      "data_classification": "confidential",
+      "crown_jewel": false,
+      "peer_group": "app_tier",
+      "talks_to": [],
+      "permitted_actions": ["edr_isolate_host"],
+      "owner": "provisioning_owner"
+    },
+    {
+      "system_id": "subscriber_db",
+      "name": "Subscriber database",
+      "hostnames": ["subdb-01"],
+      "type": "database",
+      "exposure": "internal",
+      "stack": ["oracle"],
+      "data_classification": "pii",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [],
+      "permitted_actions": ["revoke_account"],
+      "owner": "dba_team"
+    },
+    {
+      "system_id": "billing_ledger",
+      "name": "Billing ledger",
+      "hostnames": ["ledger-01"],
+      "type": "database",
+      "exposure": "internal",
+      "stack": ["postgresql"],
+      "data_classification": "confidential",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [],
+      "permitted_actions": ["revoke_account"],
+      "owner": "dba_team"
+    }
+  ]
+}

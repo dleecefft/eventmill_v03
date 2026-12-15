@@ -1,0 +1,12 @@
+{
+  "_about": "Who approves and who owns what. Demo placeholders; replace during prep. Never put secrets here.",
+  "reviewed": "2026-12-13",
+  "incident_lead": {"name": "On-call incident lead", "how_to_reach": "SOC bridge line / on-call rota"},
+  "change_register": "Check the change and pentest register before treating any 'authorised test' claim as real",
+  "owners": {
+    "portal_owner": {"name": "Portal service owner", "how_to_reach": "Service desk, priority 1"},
+    "billing_owner": {"name": "Billing service owner", "how_to_reach": "Service desk, priority 1"},
+    "provisioning_owner": {"name": "Provisioning service owner", "how_to_reach": "Service desk, priority 1"},
+    "dba_team": {"name": "DBA on call", "how_to_reach": "DBA on-call rota"}
+  }
+}

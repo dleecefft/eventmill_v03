@@ -1,0 +1,24 @@
+{
+  "AlertName": "Suspicious shell execution from PHP application",
+  "Severity": "High",
+  "Product": "Microsoft Defender for Endpoint",
+  "TimeGenerated": "2026-12-13T14:02:11Z",
+  "DeviceName": "portal-web-01",
+  "Category": "Execution",
+  "Evidence": [
+    {
+      "Type": "Process",
+      "ParentProcess": "php-fpm: pool www",
+      "ParentAccount": "www-data",
+      "ProcessCommandLine": "/bin/sh -c uname -a; id; ulimit -a; cat /var/www/portal/config/db.php",
+      "Account": "www-data"
+    },
+    {
+      "Type": "Process",
+      "ParentProcess": "/bin/sh",
+      "ProcessCommandLine": "echo ---cmd2---; ls -la /var/www/portal/includes; grep -ri password /var/www/portal/config",
+      "Account": "www-data"
+    }
+  ],
+  "Description": "A web server process spawned a shell that ran reconnaissance commands. This often indicates a web shell or remote code execution."
+}

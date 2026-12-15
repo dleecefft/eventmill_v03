@@ -1,0 +1,5 @@
+Entra ID Protection: Password spray
+Time: 2026-12-13 13:40-13:55 UTC
+Detail: 412 failed sign-ins (error 50126) across 137 accounts from 9 source addresses,
+one attempt every 2.0 seconds per address. User agent: python-requests/2.32.3.
+Targeted app: Office 365 Exchange Online. No successful sign-in reported in the alert.

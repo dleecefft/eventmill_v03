@@ -1,0 +1,4 @@
+Alert: New file created in web root by web server process
+Host: hr-intranet-03
+File: /var/www/html/uploads/confirm.php  (created by apache2 as www-data)
+Time: 2026-12-13T15:10:44Z
