@@ -948,12 +948,13 @@ class EventMillShell(cmd.Cmd):
         Usage: pillar [pillar_name]
         
         Available pillars: log_analysis, network_forensics,
-        threat_modeling, cloud_investigation, risk_assessment
+        threat_modeling, cloud_investigation, risk_assessment,
+        incident_response
         """
         if not self.session_manager.get_current_session():
             print("  No active session. Use 'new' to create one.")
             return
-        
+
         pillar = arg.strip()
         if not pillar:
             # Show current pillar
@@ -3732,6 +3733,131 @@ class EventMillShell(cmd.Cmd):
             
             print(f"  ✗ Error: {e}")
             logger.exception("Tool execution failed: %s", tool_name)
+
+    # -------------------------------------------------------------------
+    # First Moves: paste an alert
+    # -------------------------------------------------------------------
+
+    ALERT_MAX_CHARS = 65536
+    ALERT_TERMINATORS = (".", "END", "EOF")
+
+    def do_alert(self, arg: str) -> None:
+        """Paste an alert and get First Moves: contain now or check first, in seconds.
+
+        Usage:
+          alert                    then paste the alert (any number of lines) and
+                                   finish with a line holding only '.' (or Ctrl-D)
+          alert <one line>         a short alert title or summary
+          alert --file <path|id>   a file on disk, or a loaded artifact id or name
+          alert --no-llm ...       pack rules only, no model call
+          alert --note "<text>" .. trusted context, e.g. "portal-web-01 already isolated"
+
+        A multi-line paste at the normal prompt runs each line as a command;
+        capture mode reads every pasted line as data instead. The card is checked
+        against the organisation's First Moves pack before it prints.
+        """
+        if not self.session_manager.get_current_session():
+            print("  No active session. Use 'new' to create one.")
+            return
+        if not self.plugin_loader.get("first_moves"):
+            print("  The first_moves tool is not loaded.")
+            return
+
+        raw = arg.strip()
+        use_llm = True
+        note = None
+        if raw.startswith("--no-llm"):
+            use_llm = False
+            raw = raw[len("--no-llm"):].strip()
+        if raw.startswith("--note"):
+            # Not shlex: POSIX splitting eats the backslashes of a Windows path
+            # in a following --file.
+            m = re.match(r"--note\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))\s*(.*)$", raw, re.S)
+            if not m:
+                print('  Usage: alert --note "<text>" [--file <path|id>]')
+                return
+            note = next(g for g in m.groups()[:3] if g is not None)
+            raw = m.group(4).strip()
+
+        payload: dict[str, Any] = {"action": "respond", "use_llm": use_llm}
+        if note:
+            payload["analyst_note"] = note
+
+        if raw.startswith("--file"):
+            target = raw[len("--file"):].strip().strip("'\"")
+            path = self._resolve_alert_file(target)
+            if path is None:
+                print(f"  Cannot find '{target}' on disk or among loaded artifacts.")
+                print("  Load it first ('load <name>'), then 'alert --file <artifact id>'.")
+                return
+            payload["alert_file"] = str(path)
+            print(f"  Alert file: {path}")
+        else:
+            text = raw if raw else self._capture_alert_paste()
+            if text is None:
+                return
+            payload["alert_text"] = text
+
+        self.do_run("first_moves " + json.dumps(payload))
+
+    def _resolve_alert_file(self, target: str) -> Path | None:
+        if not target:
+            return None
+        candidate = Path(target).expanduser()
+        if candidate.is_file():
+            return candidate
+        art_path = self.session_manager.get_artifact_path(target)
+        if art_path is not None and Path(art_path).is_file():
+            return Path(art_path)
+        for a in self.session_manager.list_artifacts():
+            if Path(a.file_path).name == target and Path(a.file_path).is_file():
+                return Path(a.file_path)
+        return None
+
+    def _read_capture_line(self) -> str | None:
+        """One raw line for capture mode; None at end of input."""
+        if self.use_rawinput:
+            try:
+                return input("")
+            except EOFError:
+                return None
+        line = self.stdin.readline()
+        if not line:
+            return None
+        return line.rstrip("\r\n")
+
+    def _capture_alert_paste(self) -> str | None:
+        print("  Paste the alert now. Finish with a line holding only '.' (or Ctrl-D).")
+        lines: list[str] = []
+        size = 0
+        capped = False
+        while True:
+            line = self._read_capture_line()
+            if line is None or line.strip() in self.ALERT_TERMINATORS:
+                break
+            if capped:
+                continue
+            size += len(line) + 1
+            if size > self.ALERT_MAX_CHARS:
+                capped = True
+                print(f"  ! Over {self.ALERT_MAX_CHARS} characters: the rest is ignored. "
+                      "Keep pasting or end with '.'; use 'alert --file' for big exports.")
+                continue
+            lines.append(line)
+        text = "\n".join(lines).strip("\n")
+        if not text.strip():
+            print("  Nothing captured.")
+            return None
+        first_word = text.strip().split()[0].lower()
+        if len(lines) == 1 and hasattr(self, f"do_{first_word}") and first_word != "alert":
+            print(f"  That looks like the shell command '{first_word}', not an alert. Nothing sent.")
+            return None
+        longest = max(len(line) for line in lines)
+        print(f"  Captured {len(lines)} line(s), {len(text)} chars (longest line {longest}).")
+        if longest in (4095, 4096):
+            print("  ! A line is exactly 4095/4096 chars: the terminal may have cut it. "
+                  "Use 'alert --file' if the card looks incomplete.")
+        return text
 
     def _print_run_output(self, result: Any, artifacts_before: set[str]) -> None:
         """Show the full rendered output and the files a run produced.

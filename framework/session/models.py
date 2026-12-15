@@ -173,10 +173,11 @@ class Pillar:
     CLOUD_INVESTIGATION = "cloud_investigation"
     RISK_ASSESSMENT = "risk_assessment"
     THREAT_MODELING = "threat_modeling"
+    INCIDENT_RESPONSE = "incident_response"
     
     ALL = {
         LOG_ANALYSIS, NETWORK_FORENSICS, CLOUD_INVESTIGATION,
-        RISK_ASSESSMENT, THREAT_MODELING
+        RISK_ASSESSMENT, THREAT_MODELING, INCIDENT_RESPONSE
     }
     
     @classmethod

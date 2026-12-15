@@ -24,6 +24,11 @@
       "enabled": true,
       "display_name": "Threat Modeling and Attack Path Visualization",
       "description": "Shostack 4-question framework and attack path generation"
+    },
+    "incident_response": {
+      "enabled": true,
+      "display_name": "Incident Response",
+      "description": "First moves during a live incident: paste an alert, get the organisation's grounded containment decision and next checks"
     }
   }
 }

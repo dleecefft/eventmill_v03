@@ -44,6 +44,7 @@ PILLAR_SLUGS: dict[str, str] = {
     Pillar.THREAT_MODELING: "threat-modeling",
     Pillar.CLOUD_INVESTIGATION: "cloud-investigation",
     Pillar.RISK_ASSESSMENT: "risk-assessment",
+    Pillar.INCIDENT_RESPONSE: "incident-response",
 }
 
 COMMON_SLUG = "common"
@@ -103,6 +104,7 @@ class StorageResolverConfig:
             EVENTMILL_BUCKET_THREAT_MODELING
             EVENTMILL_BUCKET_CLOUD_INVESTIGATION
             EVENTMILL_BUCKET_RISK_ASSESSMENT
+            EVENTMILL_BUCKET_INCIDENT_RESPONSE
 
         Falls back to ``GCS_LOG_BUCKET`` for backward compatibility:
         if set and no prefix is provided, it is used as the log_analysis

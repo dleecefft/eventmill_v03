@@ -21,6 +21,10 @@
       "threat model", "four questions", "shostack", "what can go wrong",
       "threat actor", "adversary", "apt", "flow map", "trust boundary",
       "crown jewel", "attack surface", "what would they do"
+    ],
+    "incident_response": [
+      "contain", "containment", "isolate", "first moves", "incident response",
+      "triage alert", "web shell", "webshell", "under attack", "live incident"
     ]
   }
 }

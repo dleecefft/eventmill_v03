@@ -263,6 +263,41 @@ class TestValidator:
         assert out["decision"]["value"] == "contain_now"
         assert any("raised to contain now" in n for n in notes)
 
+    def test_raised_contain_now_on_unknown_host_gets_an_action(self, pack):
+        card = good_card(
+            matched_rule="R2_new_script_in_webroot_peer",
+            stage="spread",
+            system_id=None,
+            host="hr-intranet-03",
+            decision={"value": "check_first", "reason": "host not in pack"},
+            containment=[],
+        )
+        out, notes = cardlib.validate_card(
+            card, "New file created in web root on hr-intranet-03", pack
+        )
+        assert out["decision"]["value"] == "contain_now"
+        assert [(c["action_id"], c["target"]) for c in out["containment"]] == [
+            ("edr_isolate_host", "hr-intranet-03")
+        ]
+        assert "not in prep" in out["containment"][0]["note"]
+        assert any("added edr_isolate_host" in n for n in notes)
+
+    def test_check_with_no_tool_and_no_query_is_marked(self, pack):
+        card = good_card(
+            fastest_check={
+                "question": "Did the web runtime spawn a process?",
+                "tool_id": None,
+                "query": "",
+                "fields_used": [],
+                "threshold": "any child process",
+            }
+        )
+        out, notes = cardlib.validate_card(card, "php-fpm shell on portal-web-01", pack)
+        assert "no tool or query" in out["fastest_check"]["tool_note"]
+        assert any("no tool or query" in n for n in notes)
+        text = cardlib.render_card(out, notes, pack)
+        assert "sign-in" not in text
+
     def test_signal_origin_comes_from_the_rule(self, pack):
         card = good_card(
             matched_rule="R5_fixed_rhythm_signin_failures",
@@ -299,9 +334,25 @@ class TestValidator:
                 {"action_id": "take_down_application", "target": "subscriber_db"},
             ]
         )
-        out, notes = cardlib.validate_card(card, "portal-web-01", pack)
+        out, notes = cardlib.validate_card(card, "portal-web-01 subdb-01", pack)
         assert "not in prep" in out["containment"][0]["note"]
         assert "not a permitted action" in out["containment"][1]["note"]
+
+    def test_isolating_a_host_the_alert_does_not_name_goes_to_lead(self, pack):
+        card = good_card(
+            matched_rule="R2_new_script_in_webroot_peer",
+            stage="spread",
+            system_id=None,
+            host="hr-intranet-03",
+            containment=[{"action_id": "edr_isolate_host", "target": "portal_web"}],
+        )
+        out, notes = cardlib.validate_card(
+            card, "New file created in web root on hr-intranet-03", pack
+        )
+        assert [(c["action_id"], c["target"]) for c in out["containment"]] == [
+            ("edr_isolate_host", "hr-intranet-03")
+        ]
+        assert any("portal_web" in e for e in out["escalate_to_incident_lead"])
 
     def test_whole_peer_group_isolation_goes_to_incident_lead(self, pack):
         card = good_card(
@@ -400,6 +451,13 @@ class TestFallback:
         assert card["unknown_system"] is True
         assert card["host"] == "hr-intranet-03"
         assert "not in prep" in data["visualization"]
+
+    def test_short_exploit_attempt_alert_never_contains(self, tool):
+        data = tool.execute(
+            {"alert_file": str(EXAMPLES / "iis2bleed_alert.txt")}, ctx()
+        ).result
+        assert data["decision"] == "check_first"
+        assert data["card"]["containment"] == []
 
     def test_nothing_matches(self, tool):
         data = tool.execute({"alert_text": "something odd happened"}, ctx()).result

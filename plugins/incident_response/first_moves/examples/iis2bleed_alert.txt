@@ -1,0 +1,5 @@
+Severity: High
+Alert: Possible IIS2Bleed exploitation attempt (CVE-2026-145705)
+Source: Perimeter WAF
+Time: 2026-12-14 02:17 UTC
+Detail: HTTP/2 GET /assets/logo.png with a two-part Range header to selfcare-iis-01 from 203.0.113.45. Action: allowed.

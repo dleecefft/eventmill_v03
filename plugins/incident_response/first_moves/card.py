@@ -29,6 +29,7 @@ ORIGINS = ("host_internal", "network_observed", "externally_influenced")
 TEMPO = ("consistent_with_automation", "not_consistent", "unknown")
 
 NOT_IN_PREP = "not in prep, verify"
+HOST_ACTIONS = ("edr_isolate_host", "take_down_application")
 MODEL_PROPOSED = "model-proposed, untested"
 
 INTAKE_QUESTIONS = [
@@ -514,6 +515,9 @@ def validate_card(
                 notes.append(
                     f"check uses fields not in prep for {tid}: {', '.join(unknown)}"
                 )
+        if not tid and not str(fc.get("query") or "").strip():
+            fc["tool_note"] = f"no tool or query given for this check; {NOT_IN_PREP}"
+            notes.append(f"fastest check has no tool or query ({NOT_IN_PREP})")
         if not fc.get("source_tag"):
             fc["source_tag"] = MODEL_PROPOSED
         try:
@@ -523,11 +527,18 @@ def validate_card(
         fc["execution_status"] = "rendered_not_executed"
     card["fastest_check"] = fc
 
-    # Containment actions.
-    kept: list[dict[str, Any]] = []
-    for item in card.get("containment") or []:
-        if not isinstance(item, dict):
-            continue
+    # Containment actions. A host-level action may only name a host the alert
+    # names; any other host is the incident lead's call, not a first move.
+    escalate: list[str] = []
+    sid_now, host_now = card.get("system_id"), card.get("host")
+    alert_hosts = {sid_now, host_now} - {None}
+    for f_sid, f_host in found:
+        alert_hosts.update((f_sid, f_host))
+    for s_id in list(alert_hosts):
+        if s_id in systems:
+            alert_hosts.update(systems[s_id].get("hostnames", []))
+
+    def _check_item(item: dict[str, Any]) -> None:
         aid, target = item.get("action_id"), item.get("target")
         if aid not in acts:
             item["note"] = f"action '{aid}' is {NOT_IN_PREP}"
@@ -543,10 +554,46 @@ def validate_card(
                 f"'{aid}' is not a permitted action for {target} in prep; ask the owner"
             )
             notes.append(f"{aid} not permitted for {target} in prep")
+
+    kept: list[dict[str, Any]] = []
+    for item in card.get("containment") or []:
+        if not isinstance(item, dict):
+            continue
+        aid, target = item.get("action_id"), item.get("target")
+        if aid in HOST_ACTIONS and target not in alert_hosts:
+            escalate.append(f"{aid} on {target} (not the host in the alert)")
+            continue
+        _check_item(item)
         kept.append(item)
 
+    target_default = sid_now or host_now
+    if (
+        card["decision"]["value"] == "contain_now"
+        and not kept
+        and rule
+        and rule.get("action_id")
+        and target_default
+    ):
+        added: list[dict[str, Any]] = []
+        if rule["action_id"] == "revoke_account" and sid_now:
+            added = _credential_targets(sid_now, pack, rule)
+        if not added:
+            added = [
+                {
+                    "action_id": rule["action_id"],
+                    "target": target_default,
+                    "why": rule.get("alert_class", ""),
+                }
+            ]
+        for item in added:
+            _check_item(item)
+            kept.append(item)
+        notes.append(
+            f"contain now with no usable action: added {rule['action_id']} from "
+            f"pack rule {rule['rule_id']}"
+        )
+
     max_actions = int(budget.get("max_containment_actions_per_card", 3))
-    escalate: list[str] = []
     if budget.get("never_isolate_whole_peer_group", True):
         groups: dict[str, list[str]] = {}
         for s in systems.values():
@@ -572,7 +619,7 @@ def validate_card(
         )
     if escalate:
         notes.append(
-            "containment budget: " + "; ".join(escalate) + " -> call the incident lead"
+            "held for the incident lead: " + "; ".join(escalate)
         )
     card["containment"] = kept
     card["escalate_to_incident_lead"] = escalate
@@ -675,7 +722,7 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     if fc:
         out.append(f"   Q: {fc.get('question', '')}")
         out.append(
-            f"   In: {fc.get('tool_id') or 'your sign-in / identity logs'}  [{fc.get('execution_status')}]"
+            f"   In: {fc.get('tool_id') or 'no tool in prep, use whatever log answers the question'}  [{fc.get('execution_status')}]"
         )
         for line in str(fc.get("query", "")).splitlines() or [""]:
             out.append(f"     {line}")
