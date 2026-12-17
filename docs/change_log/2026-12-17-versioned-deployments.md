@@ -1,0 +1,45 @@
+# 2026-12-17: versioned deployments in one project
+
+## What
+
+New `cloud_install/version/`:
+
+- `version.env.example` is a per-version config template (copy it to
+  `~/.eventmill/versions/<v>.env`).
+- `version-common.sh` holds the shared version guard.
+- `provision-version.sh <v>` creates or adopts that version's buckets: every
+  pillar slug in `framework/cloud/resolver.py`, plus common. It labels them
+  `eventmill_version=<v>`, grants `eventmill-runner` objectAdmin, creates the
+  common folders, and can make a one-off copy of another version's common
+  bucket and set up its own web-terminal login.
+- `deploy-version.sh <v>` checks the guard, the branch, uncommitted code, the
+  buckets and that the service belongs to this version, then hands over to
+  `deploy-cloudrun-secrets.sh` unchanged.
+
+## Why
+
+Several branches under test need to run in the same project. They differ
+only in bucket prefix and Cloud Run service name, so the costly mistake is
+running a script with the wrong config loaded. The default `deploy.env` names
+the original `event-mill` service, and only project, region and prefix survive
+the deploy script's config reload.
+
+`provision-gcp-project.sh` creates three pillar buckets. The runtime knows
+six (cloud-investigation, risk-assessment and incident-response were never
+provisioned). The new script reads the slugs from the resolver, so a pillar
+added in code gets its bucket without anyone editing the script.
+
+## Tested
+
+The guard and both scripts were run in Git Bash against a fake `gcloud`:
+
+- refusals: nothing sourced, the wrong version, the prefix or service not
+  versioned, a config file for another version, a bad label, a bucket owned by
+  another version, the wrong branch, uncommitted image paths, and a service
+  serving another prefix;
+- a dry run changes nothing, a full run creates the 7 buckets, and a re-run is
+  idempotent;
+- the hand-off: `deploy-cloudrun-secrets.sh` loaded the version file and
+  targeted `event-mill-v03`, `evtm-v03` and `event-mill-v03:<sha>`.
+
+Not yet run against real GCP.

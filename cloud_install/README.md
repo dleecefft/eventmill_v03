@@ -81,6 +81,11 @@ and still required for `gcloud builds submit`, which cannot read the file.
 
 ## Deploy Commands
 
+> **Several branches in one project** (v03, v04, ... beside the original
+> service): use `cloud_install/version/` instead of the commands below. It
+> adds a version guard, per-version buckets for every pillar, and its own
+> service. See `cloud_install/version/README.md`.
+
 For a new project, complete [GCP provisioning](#gcp-project-provisioning-first-time-only)
 and [provider and secret setup](#secret-manager-setup) before deploying.
 
