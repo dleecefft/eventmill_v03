@@ -251,6 +251,40 @@ if [ ! -f "${REPO_ROOT}/cloud_install/Dockerfile.cloudrun" ]; then
     exit 1
 fi
 
+# Buckets this deployment reads and writes. Pillar slugs come from the runtime
+# resolver, so a pillar added in code is preflighted here without editing this
+# script. A versioned deploy (cloud_install/version/) also adds, in Step 3,
+# every bucket labelled with its version.
+#
+# provision-gcp-project.sh creates only the first three pillars plus common,
+# so for an UNversioned deploy a missing newer pillar bucket is a warning, not
+# a failure: the runtime lists it as empty, and only saves to that pillar
+# fail. A versioned deploy was provisioned with every pillar, so any missing
+# bucket fails it.
+RESOLVER_PY="${REPO_ROOT}/framework/cloud/resolver.py"
+CORE_SLUGS=(log-analysis network-forensics threat-modeling common)
+PILLAR_SLUGS=()
+if [ -f "${RESOLVER_PY}" ]; then
+    mapfile -t PILLAR_SLUGS < <(sed -n '/^PILLAR_SLUGS/,/^}/p' "${RESOLVER_PY}" \
+        | grep -o '"[a-z0-9-]*"' | tr -d '"')
+fi
+if [ "${#PILLAR_SLUGS[@]}" -eq 0 ]; then
+    echo "NOTE: no pillar slugs read from ${RESOLVER_PY}; checking the core set only."
+    PILLAR_SLUGS=(log-analysis network-forensics threat-modeling)
+fi
+STORAGE_BUCKETS=()
+for slug in "${PILLAR_SLUGS[@]}" common; do
+    STORAGE_BUCKETS+=("${BUCKET_PREFIX}-${slug}")
+done
+
+bucket_is_core() {
+    local candidate="$1" slug
+    for slug in "${CORE_SLUGS[@]}"; do
+        [ "${candidate}" = "${BUCKET_PREFIX}-${slug}" ] && return 0
+    done
+    return 1
+}
+
 # Traceable image tag: git short SHA when available, else UTC timestamp.
 # -C "${REPO_ROOT}" so the SHA reflects the source being built, not the CWD.
 IMAGE_TAG="$(git -C "${REPO_ROOT}" rev-parse --short HEAD 2>/dev/null || true)"
@@ -606,15 +640,39 @@ for secret in "${ALL_SECRETS[@]}"; do
     fi
 done
 
-# --- Buckets implied by the resolved prefix ---
-for slug in log-analysis network-forensics threat-modeling common; do
-    bucket="gs://${BUCKET_PREFIX}-${slug}"
+# --- Buckets: every pillar the code knows, plus the version's own ---
+if [ -n "${EVENTMILL_VERSION:-}" ]; then
+    if labelled=$(gcloud storage buckets list --project="${PROJECT_ID}" \
+                    --filter="labels.eventmill_version=${EVENTMILL_VERSION}" \
+                    --format="value(name)" 2>/dev/null); then
+        while IFS= read -r b; do
+            b="${b#gs://}"
+            b="${b%/}"
+            [ -n "${b}" ] || continue
+            case " ${STORAGE_BUCKETS[*]} " in
+                *" ${b} "*) ;;
+                *) STORAGE_BUCKETS+=("${b}") ;;
+            esac
+        done <<<"${labelled}"
+    else
+        echo "   ⚠ Could not list buckets labelled eventmill_version=${EVENTMILL_VERSION}"
+    fi
+fi
+for b in "${STORAGE_BUCKETS[@]}"; do
+    bucket="gs://${b}"
     if err=$(gcloud storage buckets describe "${bucket}" \
                 --project="${PROJECT_ID}" 2>&1 >/dev/null); then
         echo "   ✓ Bucket ${bucket}"
+    elif [ -z "${EVENTMILL_VERSION:-}" ] && ! bucket_is_core "${b}"; then
+        echo "   ⚠ Bucket ${bucket} not provisioned: that pillar lists nothing and"
+        echo "     saving to it fails. Create it, or use cloud_install/version/."
     else
         explain_error "Bucket ${bucket}" "${err}"
-        echo "     Does EVENTMILL_BUCKET_PREFIX match the provisioned prefix?"
+        if [ -n "${EVENTMILL_VERSION:-}" ]; then
+            echo "     Run: bash cloud_install/version/provision-version.sh ${EVENTMILL_VERSION}"
+        else
+            echo "     Does EVENTMILL_BUCKET_PREFIX match the provisioned prefix?"
+        fi
         FAILED=1
     fi
 done
@@ -979,8 +1037,8 @@ echo "👤 Service acct:   ${SA_EMAIL}  (GCS via workload identity)"
 echo "🗂  Bucket prefix:  ${BUCKET_PREFIX}"
 echo ""
 echo "📂 Storage:"
-for slug in log-analysis network-forensics threat-modeling common; do
-    echo "   gs://${BUCKET_PREFIX}-${slug}"
+for b in "${STORAGE_BUCKETS[@]}"; do
+    echo "   gs://${b}"
 done
 echo ""
 

@@ -43,3 +43,24 @@ The guard and both scripts were run in Git Bash against a fake `gcloud`:
   targeted `event-mill-v03`, `evtm-v03` and `event-mill-v03:<sha>`.
 
 Not yet run against real GCP.
+
+## Follow-up: the deploy preflight checks every bucket
+
+`deploy-cloudrun-secrets.sh` Step 3 and its end-of-run summary listed four
+buckets: three pillars and common. Both now use one list:
+
+- every pillar slug in `framework/cloud/resolver.py`, plus common;
+- when `EVENTMILL_VERSION` is set (a versioned deploy), every bucket labelled
+  `eventmill_version=<version>`.
+
+A missing bucket fails a versioned deploy. For an unversioned deploy, a
+missing bucket outside the original four is a warning, because
+`provision-gcp-project.sh` never created cloud-investigation, risk-assessment
+or incident-response, and failing on them would block existing deployments
+such as v011 on their next redeploy.
+
+Tested with a fake `gcloud`:
+
+- v03 with all seven buckets plus an extra labelled one: 8 checked, passes;
+- v03 with incident-response missing: fails with the provision command;
+- unversioned v011 with only the original four: three warnings, passes.
