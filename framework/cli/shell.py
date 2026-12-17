@@ -14,6 +14,7 @@ import json
 import os
 import random
 import re
+import select
 import shlex
 import signal
 import sys
@@ -993,6 +994,9 @@ class EventMillShell(cmd.Cmd):
         })
         
         print(f"  Pillar set to: {pillar} ({len(tools)} tools available)")
+        if pillar == Pillar.INCIDENT_RESPONSE:
+            print("  Paste an alert straight in, any number of lines: it is read as")
+            print("  one alert, never as commands. Or type 'alert' first, then paste.")
         self._update_prompt()
 
     def complete_pillar(self, text: str, line: str, begidx: int, endidx: int) -> list[str]:
@@ -2983,7 +2987,7 @@ class EventMillShell(cmd.Cmd):
         for plugin in plugins:
             m = plugin.manifest
             desc = m.description_short[:80] if m.description_short else "—"
-            invoke = f"run {m.tool_name}"
+            invoke = self.SHELL_ENTRY_POINTS.get(m.tool_name, f"run {m.tool_name}")
             if show_pillar:
                 print(f"  {m.display_name:30s} {invoke:30s} {m.pillar:20s} {m.stability:12s} {desc}")
             else:
@@ -3464,6 +3468,18 @@ class EventMillShell(cmd.Cmd):
         if not plugin:
             print(f"  Tool not found: {tool_name}")
             return
+
+        # First Moves takes pasted alert text, not flags: route the forms an
+        # analyst actually types ('run first_moves', 'run first_moves <alert>')
+        # to the alert command instead of failing validation.
+        if tool_name == "first_moves":
+            rest = parts[1].strip() if len(parts) > 1 else ""
+            if not rest:
+                self.do_alert("")
+                return
+            if not rest.startswith(("{", "--")):
+                self._send_alert_text(rest.strip("'\""))
+                return
         
         # Parse payload — supports JSON object or --flag style arguments
         payload: dict[str, Any] = {}
@@ -3740,21 +3756,32 @@ class EventMillShell(cmd.Cmd):
 
     ALERT_MAX_CHARS = 65536
     ALERT_TERMINATORS = (".", "END", "EOF")
+    # Tools whose shell entry point is a command rather than 'run <tool>'.
+    SHELL_ENTRY_POINTS = {"first_moves": "alert  (or just paste)"}
+    # A paste arrives as one burst; a line still waiting this soon after the
+    # previous one is part of it. Typing is far slower than this.
+    PASTE_FIRST_GAP_S = 0.05
+    PASTE_GAP_S = 0.4
+    # Prefixes an analyst may type on the first line of a paste.
+    _ALERT_PREFIX = re.compile(r"^(?:run\s+first_moves|first_moves|alert)\b\s*", re.I)
 
     def do_alert(self, arg: str) -> None:
         """Paste an alert and get First Moves: contain now or check first, in seconds.
 
+        In the incident_response pillar you can simply paste the alert at the
+        prompt: a multi-line paste is read as one alert, never as commands.
+
         Usage:
-          alert                    then paste the alert (any number of lines) and
-                                   finish with a line holding only '.' (or Ctrl-D)
+          alert                    then paste the alert (any number of lines); it
+                                   ends when the paste ends, or with a line holding
+                                   only '.' (or Ctrl-D)
           alert <one line>         a short alert title or summary
           alert --file <path|id>   a file on disk, or a loaded artifact id or name
           alert --no-llm ...       pack rules only, no model call
           alert --note "<text>" .. trusted context, e.g. "portal-web-01 already isolated"
 
-        A multi-line paste at the normal prompt runs each line as a command;
-        capture mode reads every pasted line as data instead. The card is checked
-        against the organisation's First Moves pack before it prints.
+        The card is checked against the organisation's First Moves pack before
+        it prints. 'run first_moves' and 'first_moves' lead here too.
         """
         if not self.session_manager.get_current_session():
             print("  No active session. Use 'new' to create one.")
@@ -3792,12 +3819,31 @@ class EventMillShell(cmd.Cmd):
                 return
             payload["alert_file"] = str(path)
             print(f"  Alert file: {path}")
-        else:
-            text = raw if raw else self._capture_alert_paste()
-            if text is None:
-                return
-            payload["alert_text"] = text
+            self.do_run("first_moves " + json.dumps(payload))
+            return
+        text = raw if raw else self._capture_alert_paste()
+        if text is None:
+            return
+        self._send_alert_text(text, use_llm=use_llm, note=note)
 
+    def do_first_moves(self, arg: str) -> None:
+        """Same as 'alert': paste an alert and get First Moves."""
+        self.do_alert(arg)
+
+    def _send_alert_text(
+        self, text: str, use_llm: bool = True, note: str | None = None
+    ) -> None:
+        """Run First Moves on alert text already in hand."""
+        if not self.session_manager.get_current_session():
+            print("  No active session. Use 'new' to create one.")
+            return
+        payload: dict[str, Any] = {
+            "action": "respond",
+            "use_llm": use_llm,
+            "alert_text": text,
+        }
+        if note:
+            payload["analyst_note"] = note
         self.do_run("first_moves " + json.dumps(payload))
 
     def _resolve_alert_file(self, target: str) -> Path | None:
@@ -3826,8 +3872,89 @@ class EventMillShell(cmd.Cmd):
             return None
         return line.rstrip("\r\n")
 
+    def _stdin_has_data(self, timeout: float) -> bool:
+        """True when input is already waiting, i.e. the rest of a paste.
+
+        Works on a POSIX terminal (the web TTY): the tty keeps unread pasted
+        lines in the kernel, where select() sees them. Elsewhere it answers
+        False, and paste detection simply does not happen.
+        """
+        stream = sys.stdin if self.use_rawinput else self.stdin
+        if os.name == "nt":
+            return False
+        try:
+            fd = stream.fileno()
+            ready, _, _ = select.select([fd], [], [], timeout)
+        except (AttributeError, OSError, ValueError):
+            return False
+        return bool(ready)
+
+    def _paste_detection_available(self) -> bool:
+        stream = sys.stdin if self.use_rawinput else self.stdin
+        if os.name == "nt":
+            return False
+        try:
+            stream.fileno()
+        except (AttributeError, OSError, ValueError):
+            return False
+        return True
+
+    def _read_rest_of_paste(self, lines: list[str]) -> list[str]:
+        """Append every line still waiting from the same paste."""
+        size = sum(len(line) + 1 for line in lines)
+        capped = False
+        while self._stdin_has_data(self.PASTE_GAP_S):
+            line = self._read_capture_line()
+            if line is None:
+                break
+            size += len(line) + 1
+            if size > self.ALERT_MAX_CHARS:
+                if not capped:
+                    print(f"  ! Over {self.ALERT_MAX_CHARS} characters: the rest is ignored; "
+                          "use 'alert --file' for big exports.")
+                capped = True
+                continue
+            lines.append(line)
+        return lines
+
+    def precmd(self, line: str) -> str:
+        """Catch a multi-line paste before its lines run as commands."""
+        if line == "EOF" or not line.strip():
+            return line
+        if "\n" in line:
+            lines = line.split("\n")
+        elif self._stdin_has_data(self.PASTE_FIRST_GAP_S):
+            lines = self._read_rest_of_paste([line])
+        else:
+            return line
+        self._handle_paste(lines)
+        return ""
+
+    def _handle_paste(self, lines: list[str]) -> None:
+        """A paste reached the prompt: an alert in incident_response, else nothing."""
+        lines = [line.rstrip("\r") for line in lines]
+        prefixed = self._ALERT_PREFIX.match(lines[0].strip())
+        if prefixed:
+            lines[0] = lines[0].strip()[prefixed.end():].strip().strip("'\"")
+        session = self.session_manager.get_current_session()
+        pillar = session.active_pillar if session else None
+        count = len([line for line in lines if line.strip()])
+        if pillar != Pillar.INCIDENT_RESPONSE and not prefixed:
+            print(f"  That was a paste of {count} lines; none of it was run as a command.")
+            print("  To analyse an alert: 'pillar incident_response', then paste it.")
+            return
+        print(f"  Pasted {count} lines: read as one alert, not as commands.")
+        text = self._summarise_capture(lines)
+        if text is not None:
+            self._send_alert_text(text)
+
     def _capture_alert_paste(self) -> str | None:
-        print("  Paste the alert now. Finish with a line holding only '.' (or Ctrl-D).")
+        auto_end = self._paste_detection_available()
+        if auto_end:
+            print("  Paste the alert now. It ends when the paste ends "
+                  "(or a line holding only '.', or Ctrl-D).")
+        else:
+            print("  Paste the alert now. Finish with a line holding only '.' (or Ctrl-D).")
         lines: list[str] = []
         size = 0
         capped = False
@@ -3835,15 +3962,16 @@ class EventMillShell(cmd.Cmd):
             line = self._read_capture_line()
             if line is None or line.strip() in self.ALERT_TERMINATORS:
                 break
-            if capped:
-                continue
-            size += len(line) + 1
-            if size > self.ALERT_MAX_CHARS:
-                capped = True
-                print(f"  ! Over {self.ALERT_MAX_CHARS} characters: the rest is ignored. "
-                      "Keep pasting or end with '.'; use 'alert --file' for big exports.")
-                continue
-            lines.append(line)
+            if not capped:
+                size += len(line) + 1
+                if size > self.ALERT_MAX_CHARS:
+                    capped = True
+                    print(f"  ! Over {self.ALERT_MAX_CHARS} characters: the rest is ignored. "
+                          "Keep pasting or end with '.'; use 'alert --file' for big exports.")
+                else:
+                    lines.append(line)
+            if auto_end and lines and not self._stdin_has_data(self.PASTE_GAP_S):
+                break
         text = "\n".join(lines).strip("\n")
         if not text.strip():
             print("  Nothing captured.")
@@ -3851,6 +3979,14 @@ class EventMillShell(cmd.Cmd):
         first_word = text.strip().split()[0].lower()
         if len(lines) == 1 and hasattr(self, f"do_{first_word}") and first_word != "alert":
             print(f"  That looks like the shell command '{first_word}', not an alert. Nothing sent.")
+            return None
+        return self._summarise_capture(lines)
+
+    def _summarise_capture(self, lines: list[str]) -> str | None:
+        """Report what was captured and return the alert text, or None if empty."""
+        text = "\n".join(lines).strip("\n")
+        if not text.strip():
+            print("  Nothing captured.")
             return None
         longest = max(len(line) for line in lines)
         print(f"  Captured {len(lines)} line(s), {len(text)} chars (longest line {longest}).")
@@ -5159,6 +5295,16 @@ class EventMillShell(cmd.Cmd):
             print("  Most arguments are easier as flags:")
             print("    run <tool_name> --key value")
             print("  'tools' lists the tool names; 'help <tool_name>' lists its arguments.")
+            return
+        session = self.session_manager.get_current_session()
+        if session and session.active_pillar == Pillar.INCIDENT_RESPONSE:
+            if len(stripped.split()) >= 4:
+                print("  Read as a one-line alert (pillar incident_response). "
+                      "Shell commands: 'help'.")
+                self._send_alert_text(stripped)
+                return
+            print(f"  Unknown command: {stripped.split()[0]}")
+            print("  To analyse an alert, paste it here, or: alert <one line>")
             return
         print(f"  Unknown command: {stripped.split()[0]}")
         print("  Type 'help' for available commands.")

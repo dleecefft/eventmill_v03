@@ -171,3 +171,166 @@ class TestOtherForms:
         assert payload["use_llm"] is False
         assert payload["analyst_note"] == "portal already isolated"
         assert payload["alert_file"] == str(EXAMPLE)
+
+
+# ---------------------------------------------------------------------------
+# Paste at the prompt (the first web TTY test pasted without typing 'alert')
+# ---------------------------------------------------------------------------
+
+IIS_ALERT = [
+    "Severity: High",
+    "Alert: Possible IIS2Bleed exploitation attempt (CVE-2026-145705)",
+    "Source: Perimeter WAF",
+    "Time: 2026-12-14 02:17 UTC",
+    "Detail: HTTP/2 GET /assets/logo.png with a two-part Range header to "
+    "selfcare-iis-01 from 203.0.113.45. Action: allowed.",
+]
+
+
+class BurstStdin:
+    """Lines arrive in bursts, like a terminal paste; waiting() is select()."""
+
+    def __init__(self, *bursts: list[str]):
+        self.bursts = [list(b) for b in bursts]
+
+    def _drop_empty(self) -> None:
+        while self.bursts and not self.bursts[0]:
+            self.bursts.pop(0)
+
+    def readline(self) -> str:
+        self._drop_empty()
+        if not self.bursts:
+            return ""
+        return self.bursts[0].pop(0) + "\n"
+
+    def waiting(self) -> bool:
+        return bool(self.bursts and self.bursts[0])
+
+
+def _terminal(shell, monkeypatch, *bursts) -> BurstStdin:
+    stdin = BurstStdin(*bursts)
+    shell.use_rawinput = False
+    shell.stdin = stdin
+    monkeypatch.setattr(shell, "_stdin_has_data", lambda timeout: stdin.waiting())
+    monkeypatch.setattr(shell, "_paste_detection_available", lambda: True)
+    return stdin
+
+
+def _drive(shell, stdin: BurstStdin) -> None:
+    """What cmd.Cmd.cmdloop does with each line."""
+    while True:
+        line = stdin.readline()
+        if not line:
+            return
+        shell.onecmd(shell.precmd(line.rstrip("\n")))
+
+
+def _alert_runs(shell, monkeypatch) -> list[str]:
+    texts: list[str] = []
+    real = shell.do_run
+
+    def spy(arg: str) -> None:
+        name, _, raw = arg.partition(" ")
+        if name == "first_moves" and raw.startswith("{"):
+            texts.append(json.loads(raw)["alert_text"])
+        real(arg)
+
+    monkeypatch.setattr(shell, "do_run", spy)
+    return texts
+
+
+class TestPasteAtPrompt:
+    def test_bare_paste_is_one_alert(self, shell, monkeypatch, capsys):
+        stdin = _terminal(shell, monkeypatch, IIS_ALERT)
+        texts = _alert_runs(shell, monkeypatch)
+        hits = _forbid_default(shell, monkeypatch)
+        _drive(shell, stdin)
+        assert texts == ["\n".join(IIS_ALERT)]
+        assert hits == []
+        assert "Pasted 5 lines: read as one alert" in capsys.readouterr().out
+
+    def test_run_first_moves_with_open_quote_then_paste(self, shell, monkeypatch):
+        burst = ["run first_moves 'Severity: High"] + IIS_ALERT[1:]
+        stdin = _terminal(shell, monkeypatch, burst)
+        texts = _alert_runs(shell, monkeypatch)
+        _drive(shell, stdin)
+        assert texts == ["\n".join(IIS_ALERT)]
+
+    def test_paste_whose_first_word_is_a_command_does_not_run_it(
+        self, shell, monkeypatch
+    ):
+        loads: list[str] = []
+        monkeypatch.setattr(shell, "do_load", lambda arg: loads.append(arg))
+        stdin = _terminal(shell, monkeypatch, ["load: balancer vip-7 down", *IIS_ALERT])
+        texts = _alert_runs(shell, monkeypatch)
+        _drive(shell, stdin)
+        assert loads == []
+        assert len(texts) == 1 and texts[0].startswith("load: balancer")
+
+    def test_paste_in_another_pillar_runs_nothing(self, shell, monkeypatch, capsys):
+        shell.session_manager.set_pillar(Pillar.LOG_ANALYSIS)
+        stdin = _terminal(shell, monkeypatch, IIS_ALERT)
+        texts = _alert_runs(shell, monkeypatch)
+        hits = _forbid_default(shell, monkeypatch)
+        _drive(shell, stdin)
+        assert texts == [] and hits == []
+        out = capsys.readouterr().out
+        assert "paste of 5 lines; none of it was run" in out
+        assert "pillar incident_response" in out
+
+    def test_readline_joined_paste_is_one_alert(self, shell, monkeypatch):
+        texts = _alert_runs(shell, monkeypatch)
+        shell.onecmd(shell.precmd("\n".join(IIS_ALERT)))
+        assert texts == ["\n".join(IIS_ALERT)]
+
+    def test_typed_command_still_runs(self, shell, monkeypatch):
+        seen: list[str] = []
+        monkeypatch.setattr(shell, "do_tools", lambda arg: seen.append(arg))
+        stdin = _terminal(shell, monkeypatch, ["tools"])
+        _drive(shell, stdin)
+        assert seen == [""]
+
+
+class TestEntryPoints:
+    def test_run_first_moves_alone_opens_capture_that_ends_with_paste(
+        self, shell, monkeypatch, capsys
+    ):
+        stdin = _terminal(shell, monkeypatch, ["run first_moves"], IIS_ALERT, ["tools"])
+        seen: list[str] = []
+        monkeypatch.setattr(shell, "do_tools", lambda arg: seen.append(arg))
+        texts = _alert_runs(shell, monkeypatch)
+        _drive(shell, stdin)
+        assert texts == ["\n".join(IIS_ALERT)]
+        assert seen == [""]  # no '.' needed: the next typed line is a command again
+        assert "Input validation failed" not in capsys.readouterr().out
+
+    def test_first_moves_is_an_alias(self, shell, monkeypatch):
+        stdin = _terminal(shell, monkeypatch, ["first_moves"], IIS_ALERT)
+        texts = _alert_runs(shell, monkeypatch)
+        _drive(shell, stdin)
+        assert texts == ["\n".join(IIS_ALERT)]
+
+    def test_run_first_moves_with_one_line(self, shell, monkeypatch):
+        texts = _alert_runs(shell, monkeypatch)
+        shell.onecmd("run first_moves High severity: web shell on portal-web-01")
+        assert texts == ["High severity: web shell on portal-web-01"]
+
+    def test_one_line_alert_at_prompt(self, shell, monkeypatch, capsys):
+        texts = _alert_runs(shell, monkeypatch)
+        shell.onecmd("High severity webshell detected on portal-web-01")
+        assert texts == ["High severity webshell detected on portal-web-01"]
+
+    def test_short_unknown_word_gets_a_hint_not_a_model_call(
+        self, shell, monkeypatch, capsys
+    ):
+        texts = _alert_runs(shell, monkeypatch)
+        shell.onecmd("toolz")
+        assert texts == []
+        assert "paste it here" in capsys.readouterr().out
+
+    def test_tools_listing_and_pillar_message_point_at_paste(self, shell, capsys):
+        shell.onecmd("pillar incident_response")
+        shell.onecmd("tools")
+        out = capsys.readouterr().out
+        assert "Paste an alert straight in" in out
+        assert "alert  (or just paste)" in out
