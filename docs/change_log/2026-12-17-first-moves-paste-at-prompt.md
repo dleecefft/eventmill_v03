@@ -38,7 +38,26 @@ command word, a paste in another pillar, a readline-joined paste, a typed
 command still running, every entry point, and the listing and pillar
 messages. Full suite: 2253 passed, 4 skipped.
 
-## Not verified here
+## Verified live (v03 web TTY, `d06d802`)
 
-No Linux terminal was available. The `select()` behaviour under ttyd, with
-and without readline's bracketed paste, needs one live paste in the web TTY.
+After the push and a v03 redeploy, the operator tested in the browser
+terminal on Cloud Run:
+
+- `alert`, then a paste: worked;
+- two alerts pasted straight at the prompt in `incident_response`, with no
+  command: each was read as one alert, never as commands. One card came back
+  CONTAIN NOW (isolate) and one CHECK FIRST, as planned.
+
+So under ttyd the rest of a paste is visible to `select()`, which is what the
+detection relies on. Status: early alpha.
+
+## Next: the same pattern for log samples
+
+Pasting is how analysts will hand over log samples, config snippets and email
+headers as well as alerts. The pieces are now generic in `shell.py`:
+`_stdin_has_data`, `_read_rest_of_paste`, `precmd` and `_handle_paste`. Only
+the incident_response branch of `_handle_paste` routes the paste to a tool;
+every other pillar still discards it with a message. The obvious next step is
+to save a paste in other pillars as a session artifact (for example
+`paste-<time>.log`) that `load` and `run ... --path` can use. This is not built
+yet.

@@ -1,0 +1,6 @@
+{
+  "_about": "The v0.1 behaviour: any keyword match to a contain-on-sight rule raises the card to contain, even with no model and even when the words came from an outside source. Useful only where every alert source is host telemetry; an attacker can put 'whoami' in a URL.",
+  "contain_on_sight_floor": "any_match",
+  "unknown_target": "contain_unless_protected",
+  "block_duration_default": "24h"
+}

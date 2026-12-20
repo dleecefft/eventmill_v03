@@ -4,9 +4,13 @@
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["respond", "check_pack", "pack_template"],
+      "enum": [
+        "respond",
+        "check_pack",
+        "pack_template"
+      ],
       "default": "respond",
-      "description": "respond: alert in, card out. check_pack: list gaps in the pack. pack_template: copy the pack to output_dir for editing."
+      "description": "respond: alert in, card out (with check_result and prior_card: the next branch). check_pack: list gaps in the pack. pack_template: copy the pack to output_dir for editing."
     },
     "alert_text": {
       "type": "string",
@@ -20,6 +24,22 @@
     "analyst_note": {
       "type": "string",
       "description": "Optional trusted context from the analyst, e.g. what has already been done."
+    },
+    "check_result": {
+      "type": "string",
+      "maxLength": 65536,
+      "description": "What the analyst found when running the previous card's check. Treated as untrusted evidence; First Moves never claims to have run the check."
+    },
+    "prior_card": {
+      "type": "object",
+      "description": "The card object from the previous respond result; the next card builds on it and counts the step."
+    },
+    "contained": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Hosts or systems already contained (trusted, from the analyst). A lower-confidence card keeps them contained and never proposes a release."
     },
     "use_llm": {
       "type": "boolean",

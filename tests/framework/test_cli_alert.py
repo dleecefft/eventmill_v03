@@ -91,7 +91,7 @@ class TestCaptureMode:
         sent = runs[0]["payload"]["alert_text"]
         assert sent.count("\n") + 1 == padded.count("\n") + 1
         assert "Captured" in out
-        assert "CONTAIN NOW" in out
+        assert "FIRST MOVES" in out and "If the check is positive" in out
         assert "portal-web-01" in out
 
     def test_ctrl_d_ends_capture(self, shell, monkeypatch, capsys):
@@ -138,13 +138,13 @@ class TestOtherForms:
         runs = _spy_run(shell, monkeypatch)
         shell.onecmd("alert password spray against Exchange Online, 412 failures")
         assert runs[0]["payload"]["alert_text"].startswith("password spray")
-        assert "CHECK FIRST" in capsys.readouterr().out
+        assert "CHECK NEXT, CONTAINMENT UNCHANGED" in capsys.readouterr().out
 
     def test_file(self, shell, monkeypatch, capsys):
         runs = _spy_run(shell, monkeypatch)
         shell.onecmd(f"alert --file {EXAMPLE}")
         assert runs[0]["payload"]["alert_file"] == str(EXAMPLE)
-        assert "CONTAIN NOW" in capsys.readouterr().out
+        assert "keyword routing, not proof" in capsys.readouterr().out
 
     def test_file_from_loaded_artifact_id(self, shell, monkeypatch, tmp_path):
         path = tmp_path / "my_alert.txt"
@@ -171,6 +171,63 @@ class TestOtherForms:
         assert payload["use_llm"] is False
         assert payload["analyst_note"] == "portal already isolated"
         assert payload["alert_file"] == str(EXAMPLE)
+
+    def test_contained_flag(self, shell, monkeypatch, capsys):
+        runs = _spy_run(shell, monkeypatch)
+        shell.onecmd(
+            "alert --contained portal-web-01,peer-app-01 --no-llm "
+            "Command injection attempt on portal-web-01 from 198.51.100.23"
+        )
+        payload = runs[0]["payload"]
+        assert payload["contained"] == ["portal-web-01", "peer-app-01"]
+        assert payload["alert_text"].startswith("Command injection")
+        assert "Keep portal-web-01, peer-app-01 contained" in capsys.readouterr().out
+
+
+class TestResult:
+    WAF = (
+        Path(__file__).resolve().parents[2]
+        / "plugins/incident_response/first_moves/examples"
+    )
+
+    def test_result_before_any_card_says_so(self, shell, monkeypatch, capsys):
+        runs = _spy_run(shell, monkeypatch)
+        shell.onecmd("result nothing found")
+        assert runs == []
+        assert "Paste an alert first" in capsys.readouterr().out
+
+    def test_result_sends_prior_card_alert_and_check_result(
+        self, shell, monkeypatch, capsys
+    ):
+        alert = (self.WAF / "waf_command_strings_alert.txt").read_text(encoding="utf-8")
+        positive = (self.WAF / "check_result_positive.txt").read_text(encoding="utf-8")
+        runs = _spy_run(shell, monkeypatch)
+        _paste(shell, alert + ".\n")
+        shell.onecmd("alert --no-llm")
+        _paste(shell, positive + ".\n")
+        shell.onecmd("result --no-llm")
+        out = capsys.readouterr().out
+        assert len(runs) == 2
+        payload = runs[1]["payload"]
+        assert payload["check_result"].startswith("DeviceProcessEvents")
+        assert payload["prior_card"]["alert_summary"].startswith("Command injection")
+        assert payload["alert_text"].startswith("Severity: High")
+        assert "Paste the check result now" in out
+        assert "Branch 2, after your check" in out
+
+    def test_result_keeps_contained_from_the_alert(self, shell, monkeypatch):
+        runs = _spy_run(shell, monkeypatch)
+        shell.onecmd("alert --contained portal-web-01 --no-llm php-fpm shell on portal-web-01")
+        shell.onecmd("result --no-llm no child processes in 60 minutes")
+        assert runs[1]["payload"]["contained"] == ["portal-web-01"]
+        assert runs[1]["payload"]["check_result"] == "no child processes in 60 minutes"
+
+    def test_result_from_a_file_alert_resends_the_file(self, shell, monkeypatch):
+        runs = _spy_run(shell, monkeypatch)
+        shell.onecmd(f"alert --no-llm --file {EXAMPLE}")
+        shell.onecmd("result --no-llm php-fpm ran 40 distinct commands")
+        assert runs[1]["payload"]["alert_file"] == str(EXAMPLE)
+        assert "alert_text" not in runs[1]["payload"]
 
 
 # ---------------------------------------------------------------------------
@@ -333,4 +390,5 @@ class TestEntryPoints:
         shell.onecmd("tools")
         out = capsys.readouterr().out
         assert "Paste an alert straight in" in out
+        assert "type 'result'" in out
         assert "alert  (or just paste)" in out

@@ -1,48 +1,388 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["action"],
+  "required": [
+    "action"
+  ],
   "properties": {
-    "action": {"type": "string", "enum": ["respond", "check_pack", "pack_template"]},
-    "mode": {"type": "string", "enum": ["llm", "fallback"]},
-    "fallback_reason": {"type": ["string", "null"]},
-    "decision": {"type": "string", "enum": ["contain_now", "check_first"]},
+    "action": {
+      "type": "string",
+      "enum": [
+        "respond",
+        "check_pack",
+        "pack_template"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "llm",
+        "fallback"
+      ]
+    },
+    "fallback_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "contain_now",
+        "check_first"
+      ]
+    },
     "card": {
       "type": "object",
-      "required": ["stage", "decision", "containment", "next_moves", "tempo", "handoff"],
+      "required": [
+        "assessment",
+        "branch",
+        "containment",
+        "decision",
+        "handoff",
+        "next_moves",
+        "stage",
+        "state",
+        "tempo"
+      ],
       "properties": {
-        "alert_summary": {"type": "string"},
-        "stage": {"type": "string", "enum": ["knock", "foothold", "reach", "spread", "unclear"]},
-        "matched_rule": {"type": ["string", "null"]},
-        "signal_origin": {"type": "string", "enum": ["host_internal", "network_observed", "externally_influenced"]},
-        "system_id": {"type": ["string", "null"]},
-        "host": {"type": ["string", "null"]},
-        "unknown_system": {"type": "boolean"},
-        "needs_input": {"type": "array", "items": {"type": "string"}},
-        "decision": {
-          "type": "object",
-          "required": ["value"],
-          "properties": {
-            "value": {"type": "string", "enum": ["contain_now", "check_first"]},
-            "reason": {"type": "string"}
+        "alert_summary": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "knock",
+            "foothold",
+            "reach",
+            "spread",
+            "unclear"
+          ]
+        },
+        "matched_rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "signal_origin": {
+          "type": "string",
+          "enum": [
+            "host_internal",
+            "network_observed",
+            "externally_influenced"
+          ]
+        },
+        "system_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unknown_system": {
+          "type": "boolean"
+        },
+        "needs_input": {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
-        "fastest_check": {"type": ["object", "null"]},
-        "containment": {"type": "array", "items": {"type": "object"}},
-        "escalate_to_incident_lead": {"type": "array", "items": {"type": "string"}},
-        "next_moves": {"type": "array", "items": {"type": "object"}},
-        "tempo": {"type": "object"},
-        "look_elsewhere": {"type": ["string", "null"]},
-        "handoff": {"type": "string"}
+        "decision": {
+          "type": "object",
+          "required": [
+            "value"
+          ],
+          "properties": {
+            "value": {
+              "type": "string",
+              "enum": [
+                "contain_now",
+                "check_first"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        },
+        "fastest_check": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "containment": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "escalate_to_incident_lead": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "next_moves": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tempo": {
+          "type": "object"
+        },
+        "look_elsewhere": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "handoff": {
+          "type": "string"
+        },
+        "assessment": {
+          "type": "object",
+          "required": [
+            "verdict",
+            "confidence"
+          ],
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "intrusion",
+                "attack_attempt",
+                "not_hostile",
+                "unclear"
+              ]
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "high",
+                "lower"
+              ]
+            },
+            "observations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 4
+            },
+            "uncertainty": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 3
+            },
+            "evidence_origin": {
+              "type": "string",
+              "enum": [
+                "host_internal",
+                "network_observed",
+                "externally_influenced"
+              ]
+            }
+          }
+        },
+        "state": {
+          "type": "object",
+          "required": [
+            "change"
+          ],
+          "properties": {
+            "contained": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "change": {
+              "type": "string",
+              "enum": [
+                "contain",
+                "edge_block",
+                "unchanged"
+              ]
+            }
+          }
+        },
+        "branch": {
+          "type": "object",
+          "required": [
+            "step"
+          ],
+          "properties": {
+            "step": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "prior_summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "check_result_summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "check_result_label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "withheld": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Actions that wait for the check: each carries 'needs', what evidence would justify it."
+        },
+        "blocked_by_pack": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Actions the pack's protected designations forbid, with reason and contact."
+        },
+        "facts": {
+          "type": "object",
+          "description": "What code parsed from the alert: source kind, origin hint, hosts, accounts, processes, addresses, protected hits."
+        },
+        "policy": {
+          "type": "object"
+        }
       }
     },
-    "validator_notes": {"type": "array", "items": {"type": "string"}},
-    "llm_calls": {"type": "array", "items": {"type": "object"}},
-    "gaps": {"type": "array", "items": {"type": "string"}},
-    "files": {"type": "array", "items": {"type": "string"}},
-    "pack_dir": {"type": "string"},
-    "alert_chars": {"type": "integer"},
-    "elapsed_seconds": {"type": "number"},
-    "visualization": {"type": "string"}
+    "validator_notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "llm_calls": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "pack_dir": {
+      "type": "string"
+    },
+    "alert_chars": {
+      "type": "integer"
+    },
+    "elapsed_seconds": {
+      "type": "number"
+    },
+    "visualization": {
+      "type": "string"
+    },
+    "assessment": {
+      "type": "object",
+      "required": [
+        "verdict",
+        "confidence"
+      ],
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "intrusion",
+            "attack_attempt",
+            "not_hostile",
+            "unclear"
+          ]
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "lower"
+          ]
+        },
+        "observations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4
+        },
+        "uncertainty": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3
+        },
+        "evidence_origin": {
+          "type": "string",
+          "enum": [
+            "host_internal",
+            "network_observed",
+            "externally_influenced"
+          ]
+        }
+      }
+    },
+    "branch": {
+      "type": "object",
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "prior_summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "check_result_summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "check_result_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
   }
 }

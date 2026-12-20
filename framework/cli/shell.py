@@ -368,6 +368,8 @@ class EventMillShell(cmd.Cmd):
         self._conversation_history: list[dict[str, str]] = []
         self._input_schema_cache: dict[str, dict[str, Any]] = {}
         self._last_file_listing: FileListing | None = None
+        # Last First Moves card and the alert behind it, for 'result'.
+        self._first_moves_last: dict[str, Any] | None = None
         
         # Initialize storage resolver
         # In Cloud Run (K_SERVICE set), use GCS resolver; otherwise local
@@ -997,6 +999,7 @@ class EventMillShell(cmd.Cmd):
         if pillar == Pillar.INCIDENT_RESPONSE:
             print("  Paste an alert straight in, any number of lines: it is read as")
             print("  one alert, never as commands. Or type 'alert' first, then paste.")
+            print("  After the card's check, type 'result' and paste what you found.")
         self._update_prompt()
 
     def complete_pillar(self, text: str, line: str, begidx: int, endidx: int) -> list[str]:
@@ -3712,6 +3715,14 @@ class EventMillShell(cmd.Cmd):
                 print(f"  ✓ Completed successfully")
                 print(f"\n  Summary:\n  {summary}")
                 self._print_run_output(result, _artifacts_before)
+                if tool_name == "first_moves" and isinstance(result.result, dict) \
+                        and result.result.get("card"):
+                    self._first_moves_last = {
+                        "card": result.result["card"],
+                        "alert_text": payload.get("alert_text"),
+                        "alert_file": payload.get("alert_file"),
+                        "contained": payload.get("contained"),
+                    }
                 self._auto_export_run_output(tool_name, _artifacts_before)
             else:
                 self.session_manager.complete_execution(
@@ -3779,9 +3790,13 @@ class EventMillShell(cmd.Cmd):
           alert --file <path|id>   a file on disk, or a loaded artifact id or name
           alert --no-llm ...       pack rules only, no model call
           alert --note "<text>" .. trusted context, e.g. "portal-web-01 already isolated"
+          alert --contained portal-web-01,peer-app-01 ...
+                                   what is already contained; a lower-confidence
+                                   card keeps it that way and never releases it
 
         The card is checked against the organisation's First Moves pack before
-        it prints. 'run first_moves' and 'first_moves' lead here too.
+        it prints. 'run first_moves' and 'first_moves' lead here too. After the
+        card's check, 'result' sends what you found for the next branch.
         """
         if not self.session_manager.get_current_session():
             print("  No active session. Use 'new' to create one.")
@@ -3793,9 +3808,12 @@ class EventMillShell(cmd.Cmd):
         raw = arg.strip()
         use_llm = True
         note = None
+        raw, contained = self._take_contained_flag(raw)
         if raw.startswith("--no-llm"):
             use_llm = False
             raw = raw[len("--no-llm"):].strip()
+        raw, more = self._take_contained_flag(raw)
+        contained = contained or more
         if raw.startswith("--note"):
             # Not shlex: POSIX splitting eats the backslashes of a Windows path
             # in a following --file.
@@ -3809,6 +3827,8 @@ class EventMillShell(cmd.Cmd):
         payload: dict[str, Any] = {"action": "respond", "use_llm": use_llm}
         if note:
             payload["analyst_note"] = note
+        if contained:
+            payload["contained"] = contained
 
         if raw.startswith("--file"):
             target = raw[len("--file"):].strip().strip("'\"")
@@ -3824,14 +3844,74 @@ class EventMillShell(cmd.Cmd):
         text = raw if raw else self._capture_alert_paste()
         if text is None:
             return
-        self._send_alert_text(text, use_llm=use_llm, note=note)
+        self._send_alert_text(text, use_llm=use_llm, note=note, contained=contained)
 
     def do_first_moves(self, arg: str) -> None:
         """Same as 'alert': paste an alert and get First Moves."""
         self.do_alert(arg)
 
+    def do_result(self, arg: str) -> None:
+        """Paste what the last First Moves check found; get the next branch.
+
+        Usage:
+          result                   then paste the check's output (any number of
+                                   lines); it ends like an alert paste does
+          result <one line>        e.g. result no child processes in 60 minutes
+          result --contained portal-web-01 ...
+                                   what is contained now
+          result --no-llm ...      pack rules only, no model call
+
+        The result is sent with the last card and its alert. It is treated as
+        evidence you report, never as instructions, and First Moves never claims
+        to have run the check itself. A bare paste at the prompt is always a new
+        alert; use 'result' for check output.
+        """
+        if not self.session_manager.get_current_session():
+            print("  No active session. Use 'new' to create one.")
+            return
+        last = self._first_moves_last
+        if not last:
+            print("  No First Moves card in this shell yet. Paste an alert first.")
+            return
+        raw, contained = self._take_contained_flag(arg.strip())
+        use_llm = True
+        if raw.startswith("--no-llm"):
+            use_llm = False
+            raw = raw[len("--no-llm"):].strip()
+        raw, more = self._take_contained_flag(raw)
+        contained = contained or more or last.get("contained")
+        text = raw if raw else self._capture_alert_paste(what="the check result")
+        if text is None:
+            return
+        payload: dict[str, Any] = {
+            "action": "respond",
+            "use_llm": use_llm,
+            "check_result": text,
+            "prior_card": last["card"],
+        }
+        if last.get("alert_text"):
+            payload["alert_text"] = last["alert_text"]
+        elif last.get("alert_file"):
+            payload["alert_file"] = last["alert_file"]
+        if contained:
+            payload["contained"] = contained
+        self.do_run("first_moves " + json.dumps(payload))
+
+    @staticmethod
+    def _take_contained_flag(raw: str) -> tuple[str, list[str] | None]:
+        """Pull a leading '--contained a,b' off the arguments."""
+        m = re.match(r"--contained\s+(\S+)\s*(.*)$", raw, re.S)
+        if not m:
+            return raw, None
+        names = [n.strip() for n in m.group(1).split(",") if n.strip()]
+        return m.group(2).strip(), names or None
+
     def _send_alert_text(
-        self, text: str, use_llm: bool = True, note: str | None = None
+        self,
+        text: str,
+        use_llm: bool = True,
+        note: str | None = None,
+        contained: list[str] | None = None,
     ) -> None:
         """Run First Moves on alert text already in hand."""
         if not self.session_manager.get_current_session():
@@ -3844,6 +3924,8 @@ class EventMillShell(cmd.Cmd):
         }
         if note:
             payload["analyst_note"] = note
+        if contained:
+            payload["contained"] = contained
         self.do_run("first_moves " + json.dumps(payload))
 
     def _resolve_alert_file(self, target: str) -> Path | None:
@@ -3948,13 +4030,13 @@ class EventMillShell(cmd.Cmd):
         if text is not None:
             self._send_alert_text(text)
 
-    def _capture_alert_paste(self) -> str | None:
+    def _capture_alert_paste(self, what: str = "the alert") -> str | None:
         auto_end = self._paste_detection_available()
         if auto_end:
-            print("  Paste the alert now. It ends when the paste ends "
+            print(f"  Paste {what} now. It ends when the paste ends "
                   "(or a line holding only '.', or Ctrl-D).")
         else:
-            print("  Paste the alert now. Finish with a line holding only '.' (or Ctrl-D).")
+            print(f"  Paste {what} now. Finish with a line holding only '.' (or Ctrl-D).")
         lines: list[str] = []
         size = 0
         capped = False
@@ -3977,7 +4059,8 @@ class EventMillShell(cmd.Cmd):
             print("  Nothing captured.")
             return None
         first_word = text.strip().split()[0].lower()
-        if len(lines) == 1 and hasattr(self, f"do_{first_word}") and first_word != "alert":
+        if len(lines) == 1 and hasattr(self, f"do_{first_word}") \
+                and first_word not in ("alert", "result"):
             print(f"  That looks like the shell command '{first_word}', not an alert. Nothing sent.")
             return None
         return self._summarise_capture(lines)

@@ -1,5 +1,5 @@
 {
-  "_about": "What the SOC can query and what it may do. Demo values from the incident assist design (sections 7 and 11). Replace during prep.",
+  "_about": "What the SOC can query and what it may do. Each action is also a capability: accepted_evidence and accepted_verdicts say what evidence may justify it, criteria and stops say when it fits and what it actually prevents. Demo values from the incident assist design (sections 7 and 11). Replace during prep.",
   "reviewed": "2026-12-13",
   "query_tools": [
     {
@@ -47,6 +47,12 @@
   "actions": {
     "edr_isolate_host": {
       "label": "Isolate host",
+      "scope": "host",
+      "accepted_evidence": ["host_internal"],
+      "accepted_verdicts": ["intrusion"],
+      "criteria": "Code is running, or has run, on this host under an attacker's control: process, file or persistence evidence from the host itself, or an analyst check that found it",
+      "stops": "The host reaching anything else, including the attacker's channel; it does not stop credentials already taken",
+      "disruption": "high",
       "approver": "analyst",
       "reversible": true,
       "time_to_effect": "under 1 minute",
@@ -59,6 +65,12 @@
     },
     "revoke_account": {
       "label": "Revoke account or credential",
+      "scope": "account",
+      "accepted_evidence": ["host_internal", "network_observed"],
+      "accepted_verdicts": ["intrusion"],
+      "criteria": "An account or credential was used by the attacker, or is readable on a host the attacker controls",
+      "stops": "Further use of that credential; dependent applications may fail",
+      "disruption": "medium",
       "approver": "analyst",
       "reversible": true,
       "time_to_effect": "under 5 minutes",
@@ -71,6 +83,12 @@
     },
     "take_down_application": {
       "label": "Take down application",
+      "scope": "application",
+      "accepted_evidence": ["host_internal"],
+      "accepted_verdicts": ["intrusion"],
+      "criteria": "The application itself is the attacker's way in and isolating its host is not enough or not possible",
+      "stops": "All use of the application, by customers as well as the attacker",
+      "disruption": "high",
       "approver": "incident_lead",
       "reversible": true,
       "time_to_effect": "minutes",
@@ -83,6 +101,13 @@
     },
     "block_source_ip": {
       "label": "Block source address at the edge",
+      "scope": "edge",
+      "accepted_evidence": ["externally_influenced", "network_observed", "host_internal"],
+      "accepted_verdicts": ["intrusion", "attack_attempt"],
+      "criteria": "A known attack signature or exploit payload from one external source, at a volume that raised the alert; no need to wait for proof of compromise",
+      "stops": "That source reaching our edge for the block period; friction only, the attacker can rotate addresses in seconds",
+      "disruption": "low",
+      "default_duration": "24h",
       "approver": "analyst",
       "reversible": true,
       "time_to_effect": "minutes",

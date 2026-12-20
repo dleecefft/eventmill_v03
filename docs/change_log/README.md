@@ -12,6 +12,19 @@ not finished.
 Read newest-first. This index covers the current thread only; older entries are
 self-describing and listed by filename.
 
+## First Moves and versioned deployments — 2026-12-13/17
+
+A paste-in incident assist (`incident_response` pillar, `first_moves` tool),
+and a way to run several branches side by side in one GCP project. Branch
+`first-moves-prototype`, early alpha.
+
+| Date | Entry | What landed |
+|---|---|---|
+| 12-13 | `2026-12-13-first-moves-incident-response-pillar.md` | New pillar, the `first_moves` tool with a JSON pack and a code validator, and the `alert` command. 12-15 addendum: live runs on Gemini, Anthropic and OpenAI, and three validator fixes |
+| 12-17 | `2026-12-17-versioned-deployments.md` | `cloud_install/version/`: per-version config, version guard, provisioning of every pillar bucket, guarded deploy. Deploy preflight checks every bucket of the version. **Used live for v03** |
+| 12-17 | `2026-12-17-first-moves-paste-at-prompt.md` | Paste detection in `precmd`: in `incident_response`, an alert pasted at the prompt is read as one alert. **Verified live in the v03 web TTY.** Next: the same pattern for log samples |
+| 12-19 | `2026-12-19-first-moves-assessment-and-branches.md` | First Moves v0.2: intrusion assessment at high or lower confidence, the next check with positive and negative meanings, a response capability catalog gating each action, protected targets, optional `policy.json` floors, and `result` for the next branch. Local tests only |
+
 ## Projector document mix-ups — 2026-10-27
 
 | Date | Entry | What landed |

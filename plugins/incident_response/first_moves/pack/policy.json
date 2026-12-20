@@ -1,0 +1,9 @@
+{
+  "_about": "How First Moves turns an assessment into a recommendation. Optional: with no policy.json the defaults below apply. See examples/policies/ for other settings.",
+  "reviewed": "2026-12-19",
+  "contain_on_sight_floor": "off",
+  "_contain_on_sight_floor": "off: the model's confidence decides, pack contain-on-sight rules are notes. host_telemetry: a contain-on-sight rule raises the card to contain when the alert came from host telemetry (EDR, process events). any_match: any keyword match to a contain-on-sight rule raises it (the v0.1 behaviour).",
+  "unknown_target": "contain_unless_protected",
+  "_unknown_target": "contain_unless_protected: a named host that is not in the pack may be contained unless protected, marked 'not in prep'. hold_for_lead: such actions go to the incident lead. allowlist_only: only pack systems whose permitted_actions include the action may be contained; everything else gets a check.",
+  "block_duration_default": "24h"
+}

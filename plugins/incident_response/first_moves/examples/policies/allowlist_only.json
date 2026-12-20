@@ -1,0 +1,6 @@
+{
+  "_about": "Predefined allow: only pack systems whose permitted_actions list the action may be contained. Everything else, including any host not in the pack, gets a check with decision criteria instead. Pair it with a pack where owners have marked what is safe to contain.",
+  "contain_on_sight_floor": "off",
+  "unknown_target": "allowlist_only",
+  "block_duration_default": "4h"
+}

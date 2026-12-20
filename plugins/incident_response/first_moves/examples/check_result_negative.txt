@@ -1,0 +1,2 @@
+DeviceProcessEvents on portal-web-01, 02:10 to 03:10 UTC: no child processes of php-fpm.
+nginx access.log: all 40 requests from 198.51.100.23 returned 403.

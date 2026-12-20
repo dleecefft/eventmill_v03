@@ -58,6 +58,7 @@ Event Mill uses a three-layer architecture:
 | `threat_modeling` | Shostack 4-question framework, attack path visualization | MVP |
 | `cloud_investigation` | Cloud audit log analysis | Post-MVP |
 | `risk_assessment` | Risk scoring, control effectiveness | Post-MVP |
+| `incident_response` | First Moves: paste an alert, get the first containment decision and the fastest check, grounded in the organisation's pack | Early alpha |
 
 ### Providers and model tiers
 
@@ -162,7 +163,40 @@ run <tool_name> ... # run a tool
 ask: <question>     # ask the LLM about the current session
 providers           # which LLM providers are configured, keyed and bound
 use <provider>      # choose the vendor that serves tools this session
+alert               # First Moves: paste an alert (see below)
 ```
+
+### First Moves: paste an alert
+
+In the `incident_response` pillar, paste an alert straight at the prompt. A
+multi-line paste is read as one alert, never as a series of commands:
+
+```
+pillar incident_response
+<paste the alert>
+```
+
+The card that comes back says CONTAIN NOW or CHECK FIRST, the fastest check
+that could change that, how to contain the host, the next moves, and a
+handoff line. One light-tier model call writes it, and code then checks it
+against the organisation's pack of tools, systems, contacts and rules. The
+model can add caution but never remove it, and anything not in the pack is
+marked "not in prep".
+
+Other ways in:
+
+```
+alert                       # then paste; ends when the paste ends (or '.')
+alert <one line>            # a one-line alert
+alert --file <path|id>      # an export on disk or a loaded artifact
+alert --note "<text>" ...   # trusted context, e.g. "host already isolated"
+alert --no-llm ...          # pack rules only, no model call
+```
+
+`run first_moves` and `first_moves` lead to the same paste prompt. In any other
+pillar, a paste is caught and nothing in it runs. The demo pack, prep steps and
+limits are in
+[plugins/incident_response/first_moves/README.md](plugins/incident_response/first_moves/README.md).
 
 `files` lists what a pillar can reach. On a large store, narrow it rather than
 scrolling it — `--path <prefix>`, `--ext .log,.json`, `--newer 24h`,
@@ -232,8 +266,10 @@ eventmill_v01/
 │   ├── network_forensics/
 │   ├── cloud_investigation/
 │   ├── risk_assessment/
-│   └── threat_modeling/
+│   ├── threat_modeling/
+│   └── incident_response/ # first_moves: paste-an-alert assist
 ├── cloud_install/         # GCP provisioning + Cloud Run deployment
+│   └── version/          # several versions side by side in one project
 ├── tests/                 # Test suites
 ├── scripts/               # CI and utility scripts
 ├── docs/                  # Documentation
@@ -262,7 +298,28 @@ bash cloud_install/deploy-cloudrun-secrets.sh # deploy
 ```
 
 Provisioning is the only step that writes IAM, so the deploy path can run under
-a CI service account with no permission to change it. See
+a CI service account with no permission to change it.
+
+### Several versions in one project
+
+To run a branch under test beside the existing service, use
+`cloud_install/version/`. Each version gets its own buckets (one per pillar
+plus common, labelled `eventmill_version=<v>`) and its own Cloud Run service.
+It shares the project, the runtime service account, the image registry and
+the LLM keys:
+
+```bash
+cp cloud_install/version/version.env.example ~/.eventmill/versions/v03.env  # edit it
+source ~/.eventmill/versions/v03.env          # a fresh shell for each version
+bash cloud_install/version/provision-version.sh v03
+bash cloud_install/version/deploy-version.sh v03
+```
+
+Both scripts refuse to run unless the version you name, the version you
+sourced and the config file the deploy reloads all agree, and unless the
+bucket prefix and service name end in `-v03`. So a test branch cannot land on
+another version's service. See
+[cloud_install/version/README.md](cloud_install/version/README.md). See
 [cloud_install/README.md](cloud_install/README.md) for the full guide, and
 [AGENTS.md](AGENTS.md) for the failure modes worth knowing before you start.
 
@@ -293,6 +350,8 @@ See [Plugin Development Guide](docs/guides/plugin_development.md) and [Tool Plug
 | [LLM Dispatcher](docs/specs/llm-dispatcher-native-document-handling.md) | Tiered routing and native document handling |
 | [Plugin Development Guide](docs/guides/plugin_development.md) | How to build a plugin, including model tier selection |
 | [Cloud Installation](cloud_install/README.md) | GCP provisioning and Cloud Run deployment |
+| [Versioned Deployments](cloud_install/version/README.md) | Several branches side by side in one project |
+| [First Moves](plugins/incident_response/first_moves/README.md) | Paste-an-alert assist: usage, pack, prep, limits |
 | [AGENTS.md](AGENTS.md) | Operational briefing — commands, layout, deployment traps |
 | [Change Log](docs/change_log/) | Dated records of significant changes |
 

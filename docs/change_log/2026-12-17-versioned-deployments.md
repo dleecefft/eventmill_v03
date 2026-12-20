@@ -42,7 +42,21 @@ The guard and both scripts were run in Git Bash against a fake `gcloud`:
 - the hand-off: `deploy-cloudrun-secrets.sh` loaded the version file and
   targeted `event-mill-v03`, `evtm-v03` and `event-mill-v03:<sha>`.
 
-Not yet run against real GCP.
+## Live
+
+The operator provisioned and deployed v03 in the project that holds v011 on
+2026-12-17, with `provision-version.sh v03` and `deploy-version.sh v03`. The
+v03 service came up on its own buckets, and v011 was untouched. v03 was later
+redeployed with the paste fix (`d06d802`) and tested in its web TTY (see
+`2026-12-17-first-moves-paste-at-prompt.md`).
+
+## Using it for more branches
+
+Each branch under test gets a file `~/.eventmill/versions/<v>.env`, copied from
+`cloud_install/version/version.env.example`, and the same two commands. Buckets
+are labelled `eventmill_version=<v>`, so what a version owns can be listed and
+retired on purpose. Nothing in these scripts deletes anything. See
+`cloud_install/version/README.md`.
 
 ## Follow-up: the deploy preflight checks every bucket
 

@@ -69,3 +69,15 @@ organisation prepared beforehand.
   name now go to `escalate_to_incident_lead`; a CONTAIN NOW raised by a pack
   rule now always carries the rule's action; a check with no tool and no query
   is marked. `render_card` no longer labels a tool-less check as sign-in logs.
+
+## 2026-12-17: status of the "Not done" items
+
+- Bare paste: ttyd does **not** keep a multi-line paste together; each line
+  ran as a command in the first web TTY test. The fix (paste detection in
+  `precmd`, paste straight in within the pillar) is verified live. See
+  `2026-12-17-first-moves-paste-at-prompt.md`.
+- Pillar bucket: `<prefix>-incident-response` is created by
+  `cloud_install/version/provision-version.sh`. See
+  `2026-12-17-versioned-deployments.md`.
+- Still open: a prep interview, memory across alerts, and metadata-only prompt
+  logging.

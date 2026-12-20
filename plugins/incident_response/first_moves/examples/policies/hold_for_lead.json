@@ -1,0 +1,6 @@
+{
+  "_about": "Safety first for adoption: a host or account that is not in the pack is never contained by the analyst; the action goes to the incident lead. Slower, because the lead then has to find out what the thing is.",
+  "contain_on_sight_floor": "off",
+  "unknown_target": "hold_for_lead",
+  "block_duration_default": "24h"
+}

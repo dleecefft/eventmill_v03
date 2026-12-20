@@ -1,0 +1,3 @@
+Severity: High
+Alert: Suspicious PowerShell activity
+Detail: Suspicious PowerShell command lines observed on multiple devices.

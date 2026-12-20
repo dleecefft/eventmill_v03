@@ -1,0 +1,6 @@
+{
+  "_about": "Floors on, for host telemetry only. A pack contain-on-sight rule (R1, R2, R3, R8 in the demo pack) raises the card to contain when the alert came from host telemetry (EDR, process or file events), whatever confidence the model gave. Keyword hits in WAF, sign-in or indicator alerts never trigger it. These rows are the ones worth turning into automated responses.",
+  "contain_on_sight_floor": "host_telemetry",
+  "unknown_target": "contain_unless_protected",
+  "block_duration_default": "24h"
+}

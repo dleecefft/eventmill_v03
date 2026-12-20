@@ -8,6 +8,35 @@ It is the opening ten minutes only. The card ends with a hand-off to the
 orchestration decision tree or the SOC case assistant.
 
 ## Why it is built this way
+## Version 0.2: a decision tree built on the fly (2026-12-19)
+
+Read this first; it replaces the first two rows of the v0.1 table below.
+
+- The card leads with an **assessment**: intrusion, attack attempt, not hostile
+  or unclear, at **high or lower confidence**, with what supports it and what
+  could make it wrong. There are no numeric probabilities.
+- It gives the **one check most likely to change that**, with what a positive
+  and a negative result would mean. The analyst runs it and pastes the output
+  with `result`; the next card builds on the last. The tool never claims to have
+  run a check.
+- **High confidence: contain, then investigate.** An action is recommended only
+  when its entry in the pack's **response capability catalog** (`tools.json`:
+  `accepted_verdicts`, `accepted_evidence`, `criteria`, `stops`) fits the
+  evidence, the target is identified, and the pack does not mark it protected.
+  A WAF alert with a known signature at alert volume can justify a 24 h edge
+  block before anything worked; isolating a host needs evidence from the host.
+- **Lower confidence: containment unchanged.** Nothing new is contained,
+  nothing contained is released.
+- Code parses the alert source, and an outside source caps the evidence: a
+  `whoami` in a URL routes to a process check and never isolates a host.
+- **Keyword rules route; they are not proof.** Contain-on-sight rules act alone
+  only through the optional floor in `policy.json`.
+- New pack pieces: `do_not_disrupt` and `protected` in `systems.json`, and an
+  optional `policy.json` (floor, unknown-target handling, block duration).
+  Examples are in `examples/policies/`.
+
+Walkthrough with every case and its card: `examples/WORKFLOW.md`.
+
 
 An analyst cannot tell in the first minutes whether an alert comes from a person
 or an AI attack harness (Cairn, ARTEX, CyberStrikeAI and their relatives), and
@@ -18,6 +47,9 @@ reach, spread), and only contains on evidence an outsider cannot cheaply fake.
 An LLM turn alone can invent checks or actions that do not exist here. So the
 turn is grounded by a **pack** the organisation prepares in advance, and **code
 checks the card** before it prints:
+
+(v0.1 rules, kept for the record. In v0.2 the first two rows are replaced by
+the capability gates above; the others still hold.)
 
 | Rule enforced in code | Why |
 |---|---|
@@ -34,18 +66,31 @@ attempt), the card is built from the pack rules alone and says so.
 
 ```
 pillar incident_response
-alert                      # then paste, finish with a line holding only "."
+<paste the alert>          # straight at the prompt: read as one alert
+alert                      # or: then paste; ends when the paste ends (or ".")
 alert --file alert.json    # a file on disk, or a loaded artifact id/name
 alert php-fpm spawned /bin/sh on portal-web-01      # one line
 alert --no-llm ...         # pack rules only
 alert --note "portal-web-01 already isolated" ...   # trusted context
+alert --contained portal-web-01 ...                 # already contained (v0.2)
+result                     # paste what the card's check found: next branch (v0.2)
+result no child processes in 60 minutes             # one line
 ```
 
-A multi-line paste at the normal prompt runs every line as a command, because
-the shell reads one line per command. `alert` capture mode reads pasted lines
-as data until the `.` line or Ctrl-D, caps input at 64 KB, and prints
-"Captured N line(s), M chars" before the model call so a cut-off paste is
-visible. Use `alert --file` for large exports.
+The shell reads one line per command, and ttyd does not keep a paste together,
+so without help every pasted line would run as a command. The shell catches a
+paste before any of it runs: when a line arrives with more input already
+waiting, it reads the rest of the paste first. In this pillar the paste becomes
+one alert. In other pillars nothing in it runs and one message says how to
+analyse an alert. `alert` capture mode ends when the paste ends (or at a `.`
+line or Ctrl-D, the only way where paste detection is unavailable, such as
+Windows or piped input). It caps input at 64 KB and prints "Captured N
+line(s), M chars" before the model call, so a cut-off paste is visible. Use
+`alert --file` for large exports. Verified live in the v03 web TTY on
+2026-12-17.
+
+`run first_moves` with no alert, and the `first_moves` command, open the same
+paste prompt.
 
 The same actions are available through `run first_moves`:
 
@@ -66,6 +111,13 @@ design so the tool works before any prep:
 | `systems.json` | Important systems: hostnames, exposure, stack, data, what they talk to (and whether credentials sit on the host), peer group, crown jewel, permitted actions, owner |
 | `contacts.json` | Incident lead, owners, where authorised tests are registered |
 | `rules.json` | Contain-on-sight rows: stage, signal origin, default decision, keywords, fastest check, action, source; and the containment budget |
+| `policy.json` (optional, v0.2) | Contain-on-sight floor (`off`, `host_telemetry`, `any_match`), what to do with targets the pack does not know (`contain_unless_protected`, `hold_for_lead`, `allowlist_only`), default block duration |
+
+v0.2 also adds to `tools.json` actions (`scope`, `accepted_evidence`,
+`accepted_verdicts`, `criteria`, `stops`, `disruption`, `default_duration`) and
+to `systems.json` (`do_not_disrupt` on a system, and a `protected` list of
+hosts, accounts or processes with `*` wildcards). `check_pack` reports what is
+missing.
 
 Prep in about 30 minutes:
 
@@ -86,5 +138,7 @@ Keep the pack small (it goes into every prompt) and free of secrets.
 - Keyword matching in the no-model card is crude on purpose; it is a floor.
 - No memory between alerts: paste the next result as a new `alert`, with
   `--note` for what was already done.
+- v0.2: `result` carries the last card in the shell session only, in memory.
+  There is still no board or history across sessions.
 - Full prompts, including the pasted alert, go to the provider the operator
   chose with `use` and into Event Mill's LLM interaction log.

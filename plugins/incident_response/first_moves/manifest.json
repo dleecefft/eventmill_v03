@@ -1,15 +1,21 @@
 {
   "tool_name": "first_moves",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "pillar": "incident_response",
   "display_name": "First Moves",
-  "description_short": "Paste an alert; get the organisation's first containment decision, fastest check and likely next moves in seconds.",
-  "description_long": "Use the moment an alert lands, before anyone knows whether the attacker is a person or an AI harness. One light-tier LLM call reads the pasted alert against a pack the organisation prepared in advance (query tools and fields, permitted containment actions and approvers, systems and how they connect, contain-on-sight rules), and returns a five-part card: contain now or check first, the fastest check that could change that, how to contain here, likely next moves with coarse time ranges, and a tempo assessment. Code validates every card before display: only a pack rule on host-internal evidence may say contain now, the model may raise caution but never lower it, tools, fields, actions and systems outside the pack are marked 'not in prep', and isolating a whole peer group is held for the incident lead. With no model, a refusal or an unusable reply the card is built from the pack rules alone. Actions: respond (the paste-in), check_pack (list gaps in the pack, no LLM), pack_template (copy the pack for an organisation to edit). In the shell, the 'alert' command captures a multi-line paste and runs respond.",
+  "description_short": "Paste an alert; get a provisional intrusion assessment, the check most likely to change it, and the organisation's containment moves, one branch at a time.",
+  "description_long": "Use the moment an alert lands, before anyone knows whether the attacker is a person or an AI harness. First Moves builds an analyst decision tree on the fly. Code parses the alert source, targets and the pack's protected designations; one light-tier LLM call reads the alert against a pack the organisation prepared in advance (query tools and fields, a response capability catalog saying what evidence justifies each action and what it stops, systems and how they connect, protected targets, routing rules, policy) and returns a provisional assessment, intrusion or attack attempt, high or lower confidence, with observations and uncertainty, plus the one check most likely to change it and what a positive or negative result would mean. Code validates every card before display: an action is recommended only on a high-confidence assessment whose verdict and evidence origin the action's catalog entry accepts, on an identified target the pack does not protect; a WAF or sign-in alert cannot claim host evidence; lower confidence leaves containment as it is and never releases; tools, fields, actions and systems outside the pack are marked 'not in prep'; isolating a whole peer group is held for the incident lead. The analyst runs the check and sends the result back (check_result with prior_card) for the next branch; the tool never claims to have run a check. With no model, a refusal or an unusable reply the card comes from keyword routing over the pack rules, always lower confidence; optional contain-on-sight floors in policy.json can make chosen rules act deterministically. Actions: respond (the paste-in and each next branch), check_pack (list gaps in the pack, no LLM), pack_template (copy the pack for an organisation to edit). In the shell, 'alert' (or a bare paste) runs respond and 'result' sends a check result.",
   "author": "Event Mill Contributors",
   "entry_point": "tool.py",
   "class_name": "FirstMoves",
-  "artifacts_consumed": ["text", "json_events", "log_stream"],
-  "artifacts_produced": ["json_events"],
+  "artifacts_consumed": [
+    "text",
+    "json_events",
+    "log_stream"
+  ],
+  "artifacts_produced": [
+    "json_events"
+  ],
   "capabilities": [
     "artifact:text",
     "artifact:json_events",
@@ -29,7 +35,19 @@
   "requires_llm": false,
   "dependencies": [],
   "stability": "experimental",
-  "tags": ["alert", "containment", "contain", "first moves", "incident", "isolate", "triage", "agentic attack", "webshell"],
+  "tags": [
+    "agentic attack",
+    "alert",
+    "check result",
+    "contain",
+    "containment",
+    "decision tree",
+    "first moves",
+    "incident",
+    "isolate",
+    "triage",
+    "webshell"
+  ],
   "chains_to": [],
   "chains_from": []
 }

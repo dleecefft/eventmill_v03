@@ -1,0 +1,5 @@
+Severity: High
+Alert: Command injection attempt (signature 200003041)
+Source: F5 Advanced WAF
+Time: 2026-12-19 02:12 UTC
+Detail: 40 requests in 2 minutes from 198.51.100.23 to portal-web-01, GET /account/lookup?msisdn=1;whoami|id and variants. Action: allowed (transparent mode).

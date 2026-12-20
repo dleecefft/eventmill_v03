@@ -1,5 +1,5 @@
 {
-  "_about": "The systems that matter, how they connect, and what may be done to each. Demo values: the ISP subscriber portal from the incident assist design section 6.1. Replace during prep.",
+  "_about": "The systems that matter, how they connect, and what may be done to each. do_not_disrupt on a system, and the protected list (hosts, accounts or processes, * wildcards), name actions that must never be recommended against them, whatever the evidence. Demo values: the ISP subscriber portal from the incident assist design section 6.1. Replace during prep.",
   "reviewed": "2026-12-13",
   "systems": [
     {
@@ -74,7 +74,12 @@
       "peer_group": null,
       "talks_to": [],
       "permitted_actions": ["revoke_account"],
+      "do_not_disrupt": {"blocks": ["edr_isolate_host", "take_down_application"], "reason": "Nightly payment batch writes here; isolating it mid-batch loses settlements"},
       "owner": "dba_team"
     }
+  ],
+  "protected": [
+    {"kind": "account", "match": "svc-backup", "blocks": ["revoke_account"], "reason": "Backup service account; revoking it stops every backup job", "contact": "dba_team"},
+    {"kind": "host", "match": "dc-*", "blocks": ["*"], "reason": "Domain controllers: containment is the incident lead's call", "contact": "incident_lead"}
   ]
 }

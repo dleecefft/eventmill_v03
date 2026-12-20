@@ -1,0 +1,6 @@
+Severity: High
+Alert: Suspicious process launched by web server
+Source: Microsoft Defender for Endpoint
+Device: portal-web-01
+Time: 2026-12-19 02:31 UTC
+Detail: php-fpm (www-data) started /bin/sh -c whoami. Parent process: php-fpm: pool www.

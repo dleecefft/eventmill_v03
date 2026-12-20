@@ -10,6 +10,16 @@ intrusion.
 | `spray_alert.txt` | CHECK FIRST (rule R5, externally influenced): look for any success after the failures |
 | `unknown_host_alert.txt` | Host not in prep: stage moves, "not in prep" and three intake questions |
 | `iis2bleed_alert.txt` | A deliberately thin "Severity: High" WAF alert. See below |
+| `edr_web_shell_alert.txt` | v0.2. EDR: php-fpm ran `sh -c whoami`. With a model: CONTAIN, THEN INVESTIGATE |
+| `waf_command_strings_alert.txt` | v0.2. F5 WAF: `;whoami\|id` in a URL. Routes to a process check, never isolates; with a model, an edge block of the source |
+| `protected_target_alert.txt` | v0.2. EDR on ledger-01, which the pack marks do-not-disrupt: DO NOT isolate, revoke instead |
+| `ambiguous_alert.txt` | v0.2. No host, no source: no containment, the check finds the devices |
+| `check_result_positive.txt`, `check_result_negative.txt` | v0.2. Paste after the WAF card with `result`: the two next branches |
+| `policies/` | v0.2. Example `policy.json` settings: floors, hold for lead, allowlist only |
+
+The column above describes v0.1. In v0.2 the no-model card never contains on
+keywords, so the ISP card says CHECK NEXT, with isolation waiting for the
+check, unless a floor is set. Every case under v0.2 is in `WORKFLOW.md`.
 
 ## `iis2bleed_alert.txt`: can the model map a thin alert onto the rules?
 
@@ -51,7 +61,8 @@ In the shell:
 
     alert --file plugins/incident_response/first_moves/examples/isp_portal_alert.json
 
-or type `alert`, paste the file contents, and finish with a line holding only `.`
+or, in the `incident_response` pillar, paste the file contents straight at the
+prompt
 
 ## Live results, 2026-12-15 (light tier, demo pack)
 
