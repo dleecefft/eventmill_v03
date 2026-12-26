@@ -106,9 +106,8 @@ export GCS_LOG_BUCKET=""
 # Secret names in GCP Secret Manager
 # Dual Gemini keys — display names match the env vars for traceability.
 # Anthropic and OpenAI take one key each: neither vendor splits keys by tier.
-# All four are mounted on every deployment, the unadopted ones holding the
-# literal "placeholder", so the revision shape is identical everywhere and
-# adopting a vendor is a secret version plus a restart rather than a redeploy.
+# Only the providers named in EVENTMILL_LLM_PROVIDERS below are checked and
+# mounted; a secret for any other provider need not exist.
 export EVENTMILL_SECRET_GEMINI_FLASH="eventmill-gemini-flash-api"
 export EVENTMILL_SECRET_GEMINI_PRO="eventmill-gemini-pro-api"
 export EVENTMILL_SECRET_ANTHROPIC="eventmill-anthropic-api"
@@ -122,11 +121,10 @@ export EVENTMILL_SECRET_TTYD_CRED="eventmill-ttyd-cred"
 # an unknown one is refused, not ignored, because a typo would otherwise deploy
 # with that provider silently absent.
 #
-# Leave this alone. A provider whose key is absent or still holds the seeded
-# "placeholder" is skipped at runtime and reported as dormant, so naming all
-# three costs nothing; removing one means a vendor with a real key in Secret
-# Manager never binds, and the symptom is a vendor that is simply missing
-# rather than an error. Adopting a vendor is a secret version plus a restart.
+# Each one named needs its secret to exist, or the deploy stops before the
+# build. One still holding the seeded "placeholder" is skipped at runtime, and
+# adopting it is a secret version plus a restart. Take out the providers you do
+# not use; adding one back takes a redeploy.
 # A key can be verified before adoption with 'providers probe <id>'.
 export EVENTMILL_LLM_PROVIDERS="gcp_gemini anthropic openai openai_cyber anthropic_cyber"
 

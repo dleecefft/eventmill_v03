@@ -205,7 +205,9 @@ vendors; anything comparing two models counts providers. `openai` and
 the same models under two keys: one model read twice, not two opinions, so agreement between them is not
 evidence. **A mounted key is not a bound provider** — but with all three named,
 a *real* key is, which is the point: adopting a vendor is a secret version and
-a restart, with no variable to remember.
+a restart, with no variable to remember. A list that leaves a provider out also
+leaves its key unmounted (`deploy-cloudrun-secrets.sh`), so adding one then
+takes a redeploy.
 `providers` shows what is configured and keyed; `providers probe` proves
 reachability with two cheap phases — a model listing and a few-token ping — and
 works on a provider that is keyed but not yet named in that variable, so a key
@@ -472,6 +474,9 @@ ranges. Cloud Shell always works and is the reliable fallback.
 - Provisioning seeds every secret with the literal string `placeholder`. Run
   `provision-secrets.sh` or the LLM is dead and the web terminal password is
   `placeholder`.
+- **`deploy-cloudrun-secrets.sh` checks and mounts keys only for providers in
+  `EVENTMILL_LLM_PROVIDERS`** (since 2026-12-26). The next point describes the
+  default list; `cloudbuild.yaml` still mounts every key.
 - **Seven secrets are provisioned, and all six LLM/ttyd ones are mounted, but
   two are dormant by design.** `eventmill-anthropic-api` and
   `eventmill-openai-api` are created and IAM-bound like the rest and hold

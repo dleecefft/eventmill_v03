@@ -412,7 +412,8 @@ Call only the provider entries you intend to use; always set the ttyd pair.
 The `eventmill-anthropic-cyber` line is for a key from an approved CVP workspace
 only; leave it out unless that workspace is provisioned.
 Unused provider secrets may retain `placeholder`. Keep the provisioned entries:
-the deployment mounts them even when the provider is dormant. At least one LLM
+`deploy-cloudrun-secrets.sh` checks and mounts only the providers named in
+`EVENTMILL_LLM_PROVIDERS`, while Cloud Build mounts them all. At least one LLM
 provider needs a real key. A non-placeholder value is not proof of API access;
 verify it after deployment.
 

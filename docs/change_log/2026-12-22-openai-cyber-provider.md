@@ -32,6 +32,20 @@ The name now matches `anthropic_cyber`, and the old secret name said "anthropic"
 3. An OpenAI organisation owner enables Daybreak on the key's API project.
 4. Run `providers probe openai_cyber`, then record what it shows in the provider file.
 
+## Fix, 2026-12-26: only named providers are checked and mounted
+
+A v03 deploy failed at Step 7, after the build, because `eventmill-openai-cyber` did not exist, although `EVENTMILL_LLM_PROVIDERS` left `openai_cyber` out. The mounts ignored that list, and the preflight never checked either cyber secret. In `deploy-cloudrun-secrets.sh`:
+
+- `EVENTMILL_LLM_PROVIDERS` now decides, for all five providers, which keys are checked and mounted. A provider left out needs no secret. The web login pair is always checked.
+- With the list unset, the default is unchanged: all five, less any switched off with `EVENTMILL_MOUNT_OPENAI_CYBER=0` or `EVENTMILL_MOUNT_ANTHROPIC_CYBER=0`. Those switches never add a provider the list leaves out.
+- Step 3 also checks that each secret holds a version, so a missing or empty one stops before the build.
+
+**The cost:** adding a provider to a shortened list takes a redeploy, not just a new secret version and a restart.
+
+The script checks that a key exists, not that the vendor accepts it. Use `providers probe <id>` for that.
+
+Tested by running the script against a fake `gcloud` (`tests/framework/test_deploy_secret_mounts.py`); not run against GCP. Cloud Build (`cloudbuild.yaml`) still checks and mounts all of them.
+
 ## Verified
 
 Unit tests on the request sent for text and PDFs, the refused old id, and `bash -n` on every deploy script. OpenAI's Daybreak guide, models and pricing pages were read on 2026-12-22.

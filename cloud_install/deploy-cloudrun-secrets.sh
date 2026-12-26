@@ -300,19 +300,7 @@ bucket_is_core() {
 IMAGE_TAG="$(git -C "${REPO_ROOT}" rev-parse --short HEAD 2>/dev/null || true)"
 [ -n "${IMAGE_TAG}" ] || IMAGE_TAG="$(date -u +%Y%m%d-%H%M%S)"
 
-# Every secret this revision mounts. Must exist and be readable by the runtime
-# SA, or Cloud Run rejects the revision — which is why Step 3 preflights all of
-# them before paying for a build. Provisioned by provision-gcp-project.sh.
-ALL_SECRETS=(
-    "${SECRET_GEMINI_FLASH}"
-    "${SECRET_GEMINI_PRO}"
-    "${SECRET_ANTHROPIC}"
-    "${SECRET_OPENAI}"
-    "${SECRET_TTYD_USER}"
-    "${SECRET_TTYD_CRED}"
-)
-
-# Of those, the ones that must hold a REAL value rather than "placeholder".
+# The secrets that must hold a REAL value rather than "placeholder".
 #
 # The ttyd pair always must — a web terminal whose password is "placeholder" is
 # an open door.
@@ -330,34 +318,41 @@ ALL_SECRETS=(
 # than on a variable an operator had to remember to keep in step.
 REQUIRED_SECRETS=("${SECRET_TTYD_USER}" "${SECRET_TTYD_CRED}")
 
-# Every LLM secret, and which provider each belongs to, so Step 4 can report
-# what will actually bind. Order matches LLM_PROVIDERS' own default.
-LLM_SECRETS=(
-    "${SECRET_GEMINI_FLASH}"
-    "${SECRET_GEMINI_PRO}"
-    "${SECRET_ANTHROPIC}"
-    "${SECRET_OPENAI}"
-)
-[ "${MOUNT_OPENAI_CYBER}" = "1" ] && LLM_SECRETS+=("${SECRET_OPENAI_CYBER}")
-[ "${MOUNT_ANTHROPIC_CYBER}" = "1" ] && LLM_SECRETS+=("${SECRET_ANTHROPIC_CYBER}")
+# Only providers EVENTMILL_LLM_PROVIDERS names are checked and mounted. One left
+# out needs no secret at all; adding it later takes a redeploy, not a restart.
+LLM_SECRETS=()
+LLM_MOUNTS=()
+add_llm_key() {
+    LLM_MOUNTS+=("$1=$2:latest")
+    LLM_SECRETS+=("$2")
+}
 
 # The typo guard stays: an unknown id is refused rather than ignored, because
 # it would otherwise deploy with that provider silently absent.
+_seen=" "
 for _provider in ${LLM_PROVIDERS}; do
+    case "${_seen}" in *" ${_provider} "*) continue ;; esac
+    _seen="${_seen}${_provider} "
     case "${_provider}" in
-        gcp_gemini|anthropic|openai) ;;
+        gcp_gemini)
+            add_llm_key GEMINI_FLASH_API_KEY "${SECRET_GEMINI_FLASH}"
+            add_llm_key GEMINI_PRO_API_KEY "${SECRET_GEMINI_PRO}" ;;
+        anthropic) add_llm_key ANTHROPIC_API_KEY "${SECRET_ANTHROPIC}" ;;
+        openai) add_llm_key OPENAI_API_KEY "${SECRET_OPENAI}" ;;
         openai_cyber)
             if [ "${MOUNT_OPENAI_CYBER}" != "1" ]; then
                 echo "ERROR: EVENTMILL_LLM_PROVIDERS names '${_provider}', but"
                 echo "       EVENTMILL_MOUNT_OPENAI_CYBER=0 leaves its key unmounted."
                 exit 1
-            fi ;;
+            fi
+            add_llm_key OPENAI_CYBER_API_KEY "${SECRET_OPENAI_CYBER}" ;;
         anthropic_cyber)
             if [ "${MOUNT_ANTHROPIC_CYBER}" != "1" ]; then
                 echo "ERROR: EVENTMILL_LLM_PROVIDERS names '${_provider}', but"
                 echo "       EVENTMILL_MOUNT_ANTHROPIC_CYBER=0 leaves its key unmounted."
                 exit 1
-            fi ;;
+            fi
+            add_llm_key ANTHROPIC_CYBER_API_KEY "${SECRET_ANTHROPIC_CYBER}" ;;
         *)
             echo "ERROR: unknown provider '${_provider}' in EVENTMILL_LLM_PROVIDERS."
             echo "       Known: gcp_gemini anthropic openai"
@@ -369,7 +364,16 @@ for _provider in ${LLM_PROVIDERS}; do
             exit 1 ;;
     esac
 done
-unset _provider
+unset _provider _seen
+if [ "${#LLM_SECRETS[@]}" -eq 0 ]; then
+    echo "ERROR: EVENTMILL_LLM_PROVIDERS names no provider."
+    exit 1
+fi
+
+# Every secret this revision mounts. Must exist and be readable by the runtime
+# SA, or Cloud Run rejects the revision — which is why Step 3 preflights all of
+# them before paying for a build. Provisioned by provision-gcp-project.sh.
+ALL_SECRETS=("${LLM_SECRETS[@]}" "${REQUIRED_SECRETS[@]}")
 
 # True when this secret holds a key for a provider EVENTMILL_LLM_PROVIDERS
 # names, i.e. one the runtime would bind if the value were real.
@@ -393,21 +397,9 @@ secret_is_required() {
 # What gets mounted, as env var = secret : version. Built here rather than
 # inline in the deploy call so the list is readable and only stated once.
 #
-# ALL providers are mounted, including ones holding "placeholder". That is the
-# point of the placeholder design: the revision shape is identical for every
-# deployment, so adopting a vendor is a new secret version plus a restart, not
-# a different deploy. Nothing reads a dormant key — the runtime binds a
-# provider only when its manifest and key are both present.
-SECRET_MOUNTS="GEMINI_FLASH_API_KEY=${SECRET_GEMINI_FLASH}:latest"
-SECRET_MOUNTS="${SECRET_MOUNTS},GEMINI_PRO_API_KEY=${SECRET_GEMINI_PRO}:latest"
-SECRET_MOUNTS="${SECRET_MOUNTS},ANTHROPIC_API_KEY=${SECRET_ANTHROPIC}:latest"
-SECRET_MOUNTS="${SECRET_MOUNTS},OPENAI_API_KEY=${SECRET_OPENAI}:latest"
-if [ "${MOUNT_OPENAI_CYBER}" = "1" ]; then
-    SECRET_MOUNTS="${SECRET_MOUNTS},OPENAI_CYBER_API_KEY=${SECRET_OPENAI_CYBER}:latest"
-fi
-if [ "${MOUNT_ANTHROPIC_CYBER}" = "1" ]; then
-    SECRET_MOUNTS="${SECRET_MOUNTS},ANTHROPIC_CYBER_API_KEY=${SECRET_ANTHROPIC_CYBER}:latest"
-fi
+# A named provider is mounted even while its secret holds "placeholder": the
+# runtime skips it, and adopting it is a new secret version plus a restart.
+SECRET_MOUNTS="$(IFS=,; echo "${LLM_MOUNTS[*]}")"
 SECRET_MOUNTS="${SECRET_MOUNTS},TTYD_USERNAME=${SECRET_TTYD_USER}:latest"
 SECRET_MOUNTS="${SECRET_MOUNTS},TTYD_PASSWORD=${SECRET_TTYD_CRED}:latest"
 
@@ -643,10 +635,23 @@ fi
 for secret in "${ALL_SECRETS[@]}"; do
     if err=$(gcloud secrets describe "${secret}" \
                 --project="${PROJECT_ID}" 2>&1 >/dev/null); then
-        echo "   ✓ Secret ${secret}"
+        # An entry with no version fails the revision just as a missing one does.
+        if ! err=$(gcloud secrets versions describe latest --secret="${secret}" \
+                    --project="${PROJECT_ID}" 2>&1 >/dev/null) \
+                && grep -qiE "NOT_FOUND|not found" <<<"${err}"; then
+            echo "   ✗ Secret ${secret}: exists but holds no version"
+            FAILED=1
+        else
+            echo "   ✓ Secret ${secret}"
+            continue
+        fi
     else
         explain_error "Secret ${secret}" "${err}"
         FAILED=1
+    fi
+    if secret_is_llm "${secret}"; then
+        echo "     Not using that provider? Take it out of EVENTMILL_LLM_PROVIDERS"
+        echo "     (now: ${LLM_PROVIDERS}) and its key is no longer checked."
     fi
 done
 
@@ -1063,18 +1068,14 @@ if [ "${ALLOW_UNAUTH}" = "true" ]; then
 fi
 
 echo "🤖 LLM providers:  ${LLM_PROVIDERS}"
-echo "   Mounted keys:   GEMINI_FLASH_API_KEY, GEMINI_PRO_API_KEY,"
-echo "                   ANTHROPIC_API_KEY, OPENAI_API_KEY"
-echo "   Every key is mounted; a provider not listed above holds 'placeholder'"
-echo "   and is simply unused. Confirm what arrived with 'printenv' in the"
-echo "   terminal — model discovery currently reads the Gemini manifest only,"
-echo "   so 'models' will not list another vendor even with a real key set."
+echo "   Mounted keys:   ${LLM_MOUNTS[*]%%=*}"
+echo "   Only these are mounted. One holding 'placeholder' is unused. To add a"
+echo "   provider, name it in EVENTMILL_LLM_PROVIDERS and redeploy."
 echo ""
-echo "📋 Rotate a secret, or adopt a new provider:"
-echo "   echo -n 'new-value' | gcloud secrets versions add ${SECRET_GEMINI_FLASH} \\"
+echo "📋 Rotate a secret:"
+echo "   echo -n 'new-value' | gcloud secrets versions add ${LLM_SECRETS[0]} \\"
 echo "       --project=${PROJECT_ID} --data-file=-"
 echo "   (then redeploy, or the running revision keeps the old pinned version)"
 echo ""
-echo "   Secrets: ${SECRET_GEMINI_FLASH}, ${SECRET_GEMINI_PRO},"
-echo "            ${SECRET_ANTHROPIC}, ${SECRET_OPENAI}"
+echo "   Secrets: ${LLM_SECRETS[*]}"
 echo ""
