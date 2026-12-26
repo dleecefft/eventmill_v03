@@ -1,0 +1,11 @@
+Alert: One SSH key used from several addresses at once
+Severity: Medium
+Source: Linux auth log (sshd) via SIEM correlation
+Host: bastion-01
+Time: 2026-12-17 19:30:30 to 19:32:23 UTC
+2026-12-17T19:30:30Z bastion-01 sshd[41102]: Accepted publickey for deploy from 198.51.100.50 port 41822 ssh2: ED25519 SHA256:DEMOkeyfingerprint
+2026-12-17T19:30:41Z bastion-01 sshd[41139]: Accepted publickey for deploy from 198.51.100.160 port 50312 ssh2: ED25519 SHA256:DEMOkeyfingerprint
+2026-12-17T19:30:52Z bastion-01 sshd[41177]: Accepted publickey for deploy from 198.51.100.169 port 38840 ssh2: ED25519 SHA256:DEMOkeyfingerprint
+(8 sessions, 6 source addresses, same key, 113 seconds)
+Outbound from bastion-01 in the same window: 5 connections to ordersdb-01 port 5432, 212 MB returned.
+Baseline: account deploy signs in from 192.0.2.40 only.

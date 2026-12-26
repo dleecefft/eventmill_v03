@@ -16,6 +16,7 @@ intrusion.
 | `ambiguous_alert.txt` | v0.2. No host, no source: no containment, the check finds the devices |
 | `check_result_positive.txt`, `check_result_negative.txt` | v0.2. Paste after the WAF card with `result`: the two next branches |
 | `policies/` | v0.2. Example `policy.json` settings: floors, hold for lead, allowlist only |
+| `ai_attacks/` | 20 alerts modelled on reported AI-assisted attacks (17 attacks, 3 harmless), with a guide to finding the same thing in your own SIEM and EDR. See its README |
 
 The column above describes v0.1. In v0.2 the no-model card never contains on
 keywords, so the ISP card says CHECK NEXT, with isolation waiting for the

@@ -42,7 +42,7 @@ from framework.documents.web_markdown import (
     split_markdown_sections,
     text_to_markdown,
 )
-from framework.llm.providers import OutputLimits, output_limits
+from framework.llm.providers import OutputLimits, output_limits, refusal_advice
 from framework.plugins.protocol import ArtifactRef, QueryHints, ToolResult, ValidationResult
 from framework.reference_data.mitre_attack import LEGACY_TACTIC_ALIASES
 from framework.reference_data.mitre_attack import TACTIC_ORDER as _TACTIC_SEQUENCE
@@ -2358,6 +2358,55 @@ Respond ONLY with a JSON object in this exact format:
 # ---------------------------------------------------------------------------
 
 
+class _ModelRefused(Exception):
+    """The provider declined this content, so the run stops.
+
+    Raised past the fallbacks on purpose: they send the same report again in
+    another form, which is right for a failed call and wrong for a refusal.
+    """
+
+    def __init__(self, response: Any, what: str, finished: int = 0):
+        super().__init__(what)
+        self.response = response
+        self.what = what
+        self.finished = finished
+
+
+def _raise_if_refused(response: Any, what: str, finished: int = 0) -> None:
+    if getattr(response, "error_kind", None) == "content_filtered":
+        raise _ModelRefused(response, what, finished)
+
+
+def _refusal_result(exc: _ModelRefused, kept: str) -> ToolResult:
+    """The failure an operator sees when a provider refuses the report."""
+    response = exc.response
+    refusal = getattr(response, "refusal", None)
+    provider = getattr(response, "provider_id", None)
+    model = getattr(response, "model_used", None) or "The model"
+    reason = getattr(refusal, "reason", None)
+    return ToolResult(
+        ok=False,
+        error_code="LLM_QUERY_FAILED",
+        message=(
+            f"{model} refused {exc.what} (reason: {reason or 'not given'}). "
+            f"Stopped there: the report was not sent again as text or to "
+            f"another model. {kept} A refusal says nothing about the report."
+        ),
+        details={
+            "refusal": {
+                "model": getattr(response, "model_used", None),
+                "provider_id": provider,
+                "what": exc.what,
+                "stage": getattr(refusal, "stage", None),
+                "reason": reason,
+                "explained": bool(getattr(refusal, "explained", False)),
+                "message": getattr(refusal, "message", None),
+                "advice": refusal_advice(provider or "", refusal),
+            }
+        },
+    )
+
+
 class ThreatIntelIngester:
     """Event Mill plugin: Threat Intelligence Report Ingester.
 
@@ -2567,6 +2616,16 @@ class ThreatIntelIngester:
         return artifact, _source_info(metadata), None
 
     def execute(self, payload: dict, context: Any) -> ToolResult:
+        """Ingest a report, stopping if the provider refuses any part of it."""
+        try:
+            return self._ingest(payload, context)
+        except _ModelRefused as e:
+            kept = "Nothing was saved from this run"
+            if e.finished:
+                kept += f", including {e.finished} finished model call(s)"
+            return _refusal_result(e, kept + ".")
+
+    def _ingest(self, payload: dict, context: Any) -> ToolResult:
         """Ingest a threat intelligence report and extract structured IOC data.
 
         Two-pass extraction:
@@ -3063,6 +3122,12 @@ class ThreatIntelIngester:
                             native_response.finish_reason,
                             len(native_response.text or ""), native_response.token_usage,
                         )
+                        _raise_if_refused(
+                            native_response,
+                            "the PDF" if whole
+                            else f"pages {batch.start}-{batch.end} of the PDF",
+                            len(native_batch_results),
+                        )
                         if not native_response.ok and (
                             "DEADLINE" in (native_response.error or "").upper()
                             or "504" in (native_response.error or "")
@@ -3312,6 +3377,12 @@ class ThreatIntelIngester:
                             len(text_body or ""),
                             getattr(text_response, "token_usage", None),
                         )
+                        _raise_if_refused(
+                            text_response,
+                            "the report" if batch.pages == n_sections
+                            else f"sections {batch.start}-{batch.end} of the report",
+                            len(native_batch_results),
+                        )
 
                         parsed = None
                         truncated = bool(getattr(text_response, "truncated", False))
@@ -3521,6 +3592,11 @@ class ThreatIntelIngester:
                         llm_response.model_used, len(ioc_batch),
                         len(llm_response.text or ""), llm_response.token_usage,
                     )
+                    _raise_if_refused(
+                        llm_response,
+                        f"text section {i + 1} of {n_chunks}",
+                        len(chunk_results),
+                    )
                     if llm_response.ok and llm_response.text:
                         logger.info(
                             "[DIAG] Chunk %d/%d LLM RESPONSE (%d chars). "
@@ -3612,6 +3688,8 @@ class ThreatIntelIngester:
                             (llm_response.text or "")[:200],
                         )
 
+                except _ModelRefused:
+                    raise
                 except Exception as e:
                     chunk_exceptions += 1
                     logger.error(

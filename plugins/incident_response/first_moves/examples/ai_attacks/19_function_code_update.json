@@ -1,0 +1,14 @@
+{
+  "alert": "Lambda function code changed and role passed",
+  "severity": "Medium",
+  "product": "Microsoft Sentinel",
+  "table": "AWSCloudTrail",
+  "RecipientAccountId": "111122223333",
+  "TimeGenerated": "2026-12-17T10:06:31Z",
+  "UserIdentityArn": "arn:aws:sts::111122223333:assumed-role/ci-deploy/GitHubActions",
+  "SourceIpAddress": "192.0.2.40",
+  "UserAgent": "aws-sdk-go-v2/1.32.0 terraform",
+  "Events": ["UpdateFunctionConfiguration", "UpdateFunctionCode", "PublishVersion", "UpdateAlias"],
+  "FunctionNames": ["order-status", "order-notify"],
+  "Context": "The same role changed these functions on 14 of the last 20 working days. Pull request 2291 merged to main at 10:01 UTC with two approvals."
+}

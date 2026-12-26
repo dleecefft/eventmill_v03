@@ -242,3 +242,58 @@ class TestStatusOnRealRuns:
         assert s["analysis_status"] == "degraded"
         assert any("extracted text" in n for n in s["analysis_notes"])
         assert tool.summarize_for_llm(result).startswith("DEGRADED")
+
+
+class TestRefusalStopsTheRun:
+    """A failed call falls back; a refused one must not, because the fallback
+    sends the same report again in another form."""
+
+    _run = TestStatusOnRealRuns._run
+
+    @staticmethod
+    def _refused():
+        from framework.plugins.protocol import LLMRefusal, LLMResponse
+
+        return LLMResponse(
+            ok=False, error="refused", error_kind="content_filtered",
+            model_used="claude-x", provider_id="anthropic",
+            refusal=LLMRefusal(stage="prompt", reason="cyber", explained=True),
+        )
+
+    def _chunks(self, tool, monkeypatch, n):
+        monkeypatch.setattr(
+            tool, "_split_pdf_into_chunks",
+            lambda f: [
+                _tool_mod.Chunk(i, "text", 100, "pdf", i + 1, i + 1) for i in range(n)
+            ],
+        )
+
+    def test_refused_pdf_is_not_resent_as_text(self, tool, tmp_path, monkeypatch):
+        self._chunks(tool, monkeypatch, 1)
+        llm = _LLM(doc_response=self._refused())
+        sent = []
+        monkeypatch.setattr(llm, "query_text", lambda **kw: sent.append(kw))
+        result = self._run(tool, tmp_path, monkeypatch, llm)
+        assert result.ok is False
+        assert result.error_code == "LLM_QUERY_FAILED"
+        assert sent == []
+        assert "claude-x refused the PDF (reason: cyber)" in result.message
+        assert "anthropic_cyber" in result.details["refusal"]["advice"]
+
+    @pytest.mark.parametrize("refuse_at", [2, 3])
+    def test_refused_section_or_synthesis_stops(
+        self, tool, tmp_path, monkeypatch, refuse_at,
+    ):
+        self._chunks(tool, monkeypatch, 2)
+        llm = _LLM(doc_response=_Resp(ok=False, text=None, error="transport died"))
+        sent = []
+
+        def answer(**kw):
+            sent.append(kw)
+            return self._refused() if len(sent) == refuse_at else _Resp(text="fine")
+
+        monkeypatch.setattr(llm, "query_text", answer)
+        result = self._run(tool, tmp_path, monkeypatch, llm)
+        assert result.ok is False
+        assert len(sent) == refuse_at
+        assert "No summary was written" in result.message

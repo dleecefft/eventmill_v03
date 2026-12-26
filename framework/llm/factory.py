@@ -42,16 +42,17 @@ PROVIDER_CLIENTS: dict[str, tuple[str, str]] = {
     "gcp_gemini": ("framework.llm.clients.gemini", "GeminiClient"),
     "anthropic": ("framework.llm.clients.anthropic", "AnthropicClient"),
     "openai": ("framework.llm.clients.openai", "OpenAIClient"),
-    # Two ids, one class. This reaches a different model on a different key
-    # from "openai", so it binds, routes and is attributed independently —
-    # but the SDK and the request shape are identical, so there is nothing to
+    # Two ids, one class. This reaches the same models on a different key
+    # with Daybreak access, so it binds, routes and is attributed on its own —
+    # but the SDK is identical and the one extra request field comes from the
+    # provider file, so there is nothing to
     # subclass. OpenAIClient takes its provider_id per instance for exactly
     # this: every manifest lookup it makes and every response it stamps reads
     # that instead of the class.
-    "openai_daybreak_blue": ("framework.llm.clients.openai", "OpenAIClient"),
+    "openai_cyber": ("framework.llm.clients.openai", "OpenAIClient"),
     # Same class and SDK as "anthropic", on a second workspace key that carries
     # the Cyber Verification Program classifier adjustment. Bound, routed and
-    # attributed as its own provider, for the same reason as Daybreak above.
+    # attributed as its own provider, for the same reason as openai_cyber above.
     "anthropic_cyber": ("framework.llm.clients.anthropic", "AnthropicClient"),
 }
 
@@ -61,11 +62,7 @@ PROVIDER_SECRETS: dict[str, tuple[str, ...]] = {
     "gcp_gemini": ("eventmill-gemini-flash-api", "eventmill-gemini-pro-api"),
     "anthropic": ("eventmill-anthropic-api",),
     "openai": ("eventmill-openai-api",),
-    # The secret's "anthropic" substring is a storage label from how it was
-    # created, not a statement about what it holds: the value is an OpenAI
-    # key, mounted to the OpenAI transport. Overridable at deploy time via
-    # EVENTMILL_SECRET_OPENAI_DAYBREAK, so a rename is config, not code.
-    "openai_daybreak_blue": ("eventmill-anthropic-daybreak",),
+    "openai_cyber": ("eventmill-openai-cyber",),
     "anthropic_cyber": ("eventmill-anthropic-cyber",),
 }
 
@@ -78,7 +75,7 @@ PROVIDER_SDK_INSTALL: dict[str, str] = {
     "gcp_gemini": "eventmill",
     "anthropic": "eventmill[llm-anthropic]",
     "openai": "eventmill[llm-openai]",
-    "openai_daybreak_blue": "eventmill[llm-openai]",
+    "openai_cyber": "eventmill[llm-openai]",
     "anthropic_cyber": "eventmill[llm-anthropic]",
 }
 

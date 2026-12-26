@@ -1,0 +1,22 @@
+{
+  "output": "18:24:14.203: Warning Sensitive file opened for reading by non-trusted program (file=/root/.aws/credentials user=root process=cat proc_exepath=/usr/bin/cat parent=bash command=cat /root/.aws/credentials container_name=marimo-prod image=marimo)",
+  "priority": "Warning",
+  "rule": "Read cloud credential file untrusted",
+  "source": "syscall",
+  "hostname": "notebook-01",
+  "time": "2026-12-17T18:24:14.203Z",
+  "output_fields": {
+    "container.name": "marimo-prod",
+    "proc.pname": "bash",
+    "proc.aname[2]": "python3",
+    "proc.cmdline": "cat /root/.aws/credentials",
+    "user.name": "root"
+  },
+  "related_events_last_30s": [
+    "id",
+    "echo '---'; cat /app/.env 2>/dev/null | head -40",
+    "echo '---'; cat /etc/environment 2>/dev/null",
+    "echo '---'; cat /root/.aws/credentials 2>/dev/null"
+  ],
+  "network": "inbound websocket /terminal/ws from 198.51.100.54, no login event before it"
+}

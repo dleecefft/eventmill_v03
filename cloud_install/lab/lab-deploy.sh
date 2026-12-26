@@ -15,7 +15,7 @@
 #   EVENTMILL_IMAGE_NAME=event-mill-lab                the shared lab image,
 #   EVENTMILL_IMAGE_TAG=<LAB_IMAGE_TAG>, SKIP_BUILD=1  pinned, never rebuilt
 #   CLOUD_RUN_MAX_INSTANCES=2                          two students per login
-#   EVENTMILL_MOUNT_DAYBREAK=0                         Daybreak key not mounted
+#   EVENTMILL_MOUNT_OPENAI_CYBER=0                     openai_cyber key not mounted
 #   EVENTMILL_MOUNT_ANTHROPIC_CYBER=0                  CVP workspace key not mounted
 #
 # Two students share each service and login. The deploy script's concurrency
@@ -85,7 +85,7 @@ echo "Instances:   $(lab_service "${FIRST}") .. $(lab_service "${LAST}")  ($((LA
 echo "Image:       ${IMAGE}"
 echo "Scaling:     min ${LAB_MIN_INSTANCES}, max ${LAB_MAX_INSTANCES} per service"
 echo "Peak vCPU:   $(( (LAST - FIRST + 1) * LAB_MAX_INSTANCES * 2 )) (2 per instance)"
-echo "Providers:   ${LAB_LLM_PROVIDERS}  (Daybreak and anthropic_cyber not mounted)"
+echo "Providers:   ${LAB_LLM_PROVIDERS}  (openai_cyber and anthropic_cyber not mounted)"
 echo "Parallel:    ${PARALLEL}"
 echo "Logs:        ${LOG_DIR}"
 echo ""
@@ -146,7 +146,7 @@ deploy_one() {
        SKIP_BUILD=1 \
        EVENTMILL_SECRET_TTYD_USER="$(lab_secret_user "${n}")" \
        EVENTMILL_SECRET_TTYD_CRED="$(lab_secret_cred "${n}")" \
-       EVENTMILL_MOUNT_DAYBREAK=0 \
+       EVENTMILL_MOUNT_OPENAI_CYBER=0 \
        EVENTMILL_MOUNT_ANTHROPIC_CYBER=0 \
        EVENTMILL_LLM_PROVIDERS="${LAB_LLM_PROVIDERS}" \
        CLOUD_RUN_MIN_INSTANCES="${LAB_MIN_INSTANCES}" \

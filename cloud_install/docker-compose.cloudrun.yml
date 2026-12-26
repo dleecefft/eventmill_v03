@@ -24,14 +24,14 @@ services:
       - GEMINI_PRO_API_KEY=${GEMINI_PRO_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
-      - OPENAI_DAYBREAK_API_KEY=${OPENAI_DAYBREAK_API_KEY:-}
+      - OPENAI_CYBER_API_KEY=${OPENAI_CYBER_API_KEY:-}
       - ANTHROPIC_CYBER_API_KEY=${ANTHROPIC_CYBER_API_KEY:-}
       # Which providers this session may bind. Passed explicitly rather than
       # omitted so the local container matches the deployed revision. All of
       # them by default: a provider whose key is absent or still "placeholder" is
       # skipped at runtime, so naming one costs nothing and forgetting to name
       # one costs a vendor that is silently absent.
-      - EVENTMILL_LLM_PROVIDERS=${EVENTMILL_LLM_PROVIDERS:-gcp_gemini anthropic openai openai_daybreak_blue anthropic_cyber}
+      - EVENTMILL_LLM_PROVIDERS=${EVENTMILL_LLM_PROVIDERS:-gcp_gemini anthropic openai openai_cyber anthropic_cyber}
       # Storage — must match the GCS bucket prefix used during provisioning
       - EVENTMILL_BUCKET_PREFIX=${EVENTMILL_BUCKET_PREFIX:-eventmill}
       # Native-document latency model; empty keeps the plugin's own values.

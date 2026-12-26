@@ -8,6 +8,10 @@ User guides and tutorials for Event Mill.
   structural contract, `ExecutionContext`, `QueryHints` and what a plugin may
   and may not decide for itself
 - `linux_auth_log_analysis.md` — Working an auth log end to end
+- `test_logging.md` — `testlog on`: per-turn model cost, tokens and timing,
+  plus the analyst's input and output, for evaluating test cases
+- `model_refusals.md` — When a provider refuses security work: what is recorded,
+  what the reason tells you, and how to apply for verified access
 - `network_forensics_analysis.md` — Working a PCAP end to end
 
 ## Elsewhere

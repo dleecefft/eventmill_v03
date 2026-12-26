@@ -8,6 +8,22 @@ It is the opening ten minutes only. The card ends with a hand-off to the
 orchestration decision tree or the SOC case assistant.
 
 ## Why it is built this way
+## Version 0.3, phase 1: accuracy (2026-12-22)
+
+- A **revoke** names one key, role, session or account, never a whole system or
+  cloud account. If the name is not known, finding it is the next check.
+- A **block** needs one external address the evidence identifies as the source.
+- **Say where a check result came from**: `result --from host`, `identity` or
+  `network`. Without it the result cannot justify isolating.
+- A **completed sign-in** or admin change can support revoking that account.
+- The alert source is read from its label or leading fields only. An unknown
+  source is named on the card; map it under `alert_sources` in `tools.json`.
+- With no usable model reply the card says **NO ASSESSMENT, ESCALATE**.
+- New pack fields: `alert_sources` (`tools.json`); `credential` on a
+  `talks_to` link and `own_addresses` (`systems.json`). Own packs should also add
+  `identity_confirmed` to the revoke action; `check_pack` lists what is missing.
+- Limit: `--from host` counts for that one card. Say it again on the next result.
+
 ## Version 0.2: a decision tree built on the fly (2026-12-19)
 
 Read this first; it replaces the first two rows of the v0.1 table below.
@@ -75,6 +91,7 @@ alert --note "portal-web-01 already isolated" ...   # trusted context
 alert --contained portal-web-01 ...                 # already contained (v0.2)
 result                     # paste what the card's check found: next branch (v0.2)
 result no child processes in 60 minutes             # one line
+result --from host ...     # the evidence came from the host itself (v0.3)
 ```
 
 The shell reads one line per command, and ttyd does not keep a paste together,

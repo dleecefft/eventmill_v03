@@ -137,7 +137,7 @@ Substitutions:
 |---|---|---|
 | `_REGION` | **none — required** | Cloud Run region. Must match the region you provisioned in; the build fails fast if unset rather than guessing. |
 | `_BUCKET_PREFIX` | `${PROJECT_ID}-eventmill` | GCS bucket prefix — must match provisioned buckets |
-| `_LLM_PROVIDERS` | `gcp_gemini anthropic openai openai_daybreak_blue anthropic_cyber` | Space-separated provider IDs. Set to `gcp_gemini anthropic openai` for the three-provider setup in this guide. `anthropic_cyber` reads the Anthropic CVP workspace key (`_SECRET_ANTHROPIC_CYBER`, default `eventmill-anthropic-cyber`); it stays dormant until that secret holds a real key. |
+| `_LLM_PROVIDERS` | `gcp_gemini anthropic openai openai_cyber anthropic_cyber` | Space-separated provider IDs. Set to `gcp_gemini anthropic openai` for the three-provider setup in this guide. `anthropic_cyber` reads the Anthropic CVP workspace key (`_SECRET_ANTHROPIC_CYBER`, default `eventmill-anthropic-cyber`); it stays dormant until that secret holds a real key. |
 
 Cloud Build cannot read `~/.eventmill/deploy.env`, so `_REGION` has to be passed
 explicitly here even though the shell scripts pick it up automatically. When
@@ -175,7 +175,7 @@ This creates everything the project needs: APIs enabled (including
 `apikeys.googleapis.com` for key creation and `logging.googleapis.com` for
 audit logging), a dedicated service account with least-privilege IAM roles,
 GCS buckets (per-pillar + common) with lifecycle rules, Artifact Registry,
-and Secret Manager entries for Gemini, Anthropic, OpenAI, optional Daybreak,
+and Secret Manager entries for Gemini, Anthropic, OpenAI, optional OpenAI cyber,
 and ttyd credentials. Provisioning creates secret entries; follow
 [Secret Manager Setup](#secret-manager-setup) to supply usable credentials.
 
@@ -334,7 +334,7 @@ These are the default mappings:
 | Gemini heavy | `eventmill-gemini-pro-api` | `GEMINI_PRO_API_KEY` |
 | Anthropic, both tiers | `eventmill-anthropic-api` | `ANTHROPIC_API_KEY` |
 | OpenAI, both tiers | `eventmill-openai-api` | `OPENAI_API_KEY` |
-| OpenAI Daybreak (optional) | `eventmill-anthropic-daybreak` | `OPENAI_DAYBREAK_API_KEY` |
+| OpenAI cyber, Daybreak-enabled project (optional) | `eventmill-openai-cyber` | `OPENAI_CYBER_API_KEY` |
 | Anthropic CVP workspace (optional) | `eventmill-anthropic-cyber` | `ANTHROPIC_CYBER_API_KEY` |
 | Terminal username | `eventmill-ttyd-user` | `TTYD_USERNAME` |
 | Terminal password | `eventmill-ttyd-cred` | `TTYD_PASSWORD` |
@@ -369,7 +369,7 @@ bash cloud_install/provision-secrets.sh
 The helper attempts to create restricted Gemini keys first. It then asks
 whether to update Anthropic and OpenAI: answer `y` and paste the corresponding
 key at each hidden prompt. Answer `n` for providers you do not use. Skip the
-optional Daybreak credential unless you have separate access, and skip the GCS
+optional OpenAI cyber credential unless you have separate access, and skip the GCS
 service-account JSON prompt for Cloud Run's workload identity setup. Set both
 ttyd credentials to real values.
 
@@ -426,7 +426,7 @@ export EVENTMILL_LLM_PROVIDERS="gcp_gemini anthropic openai"
 
 If an older config lists only `gcp_gemini`, update it or the other providers will
 not bind. The scripts' built-in default also includes
-`openai_daybreak_blue`; that is an optional OpenAI profile using a separate
+`openai_cyber`; that is an optional OpenAI profile using a separate
 credential, not a requirement for the standard `openai` provider. Cloud Build
 uses `_LLM_PROVIDERS` instead of reading this file.
 
@@ -573,7 +573,7 @@ docker compose -f cloud_install/docker-compose.cloudrun.yml up --build
 | `EVENTMILL_BUCKET_PREFIX` | No | Bucket naming prefix — must match `provision-gcp-project.sh` (default: `${GOOGLE_CLOUD_PROJECT}-eventmill`) |
 | `CLOUD_RUN_REGION` | **Yes** | Deploy region. No default — must match the region you provisioned in, because the Artifact Registry image path embeds it. Every script refuses to guess. |
 | `GCS_LOG_BUCKET` | No | Legacy single-bucket override — leave empty for new deployments |
-| `EVENTMILL_LLM_PROVIDERS` | No | Space-separated provider IDs. Script default: `gcp_gemini anthropic openai openai_daybreak_blue anthropic_cyber`. This guide explicitly selects the first three. Missing or `placeholder` keys stay dormant; unknown IDs are refused. |
+| `EVENTMILL_LLM_PROVIDERS` | No | Space-separated provider IDs. Script default: `gcp_gemini anthropic openai openai_cyber anthropic_cyber`. This guide explicitly selects the first three. Missing or `placeholder` keys stay dormant; unknown IDs are refused. |
 | `EVENTMILL_SECRET_GEMINI_FLASH` | No | Secret Manager name for Flash API key (default: `eventmill-gemini-flash-api`) |
 | `EVENTMILL_SECRET_GEMINI_PRO` | No | Secret Manager name for Pro API key (default: `eventmill-gemini-pro-api`) |
 | `EVENTMILL_SECRET_ANTHROPIC` | No | Secret Manager name for the Anthropic API key (default: `eventmill-anthropic-api`) |
@@ -590,7 +590,7 @@ docker compose -f cloud_install/docker-compose.cloudrun.yml up --build
 | `GEMINI_PRO_API_KEY` | Gemini Pro API key — heavy tier (injected from Secret Manager) |
 | `ANTHROPIC_API_KEY` | Anthropic API key (injected from Secret Manager; `placeholder` until adopted) |
 | `OPENAI_API_KEY` | OpenAI API key (injected from Secret Manager; `placeholder` until adopted) |
-| `EVENTMILL_LLM_PROVIDERS` | Providers this deployment may bind; script defaults include the three standard providers, the optional Daybreak profile, and the optional Anthropic CVP workspace profile (`anthropic_cyber`). Unkeyed providers stay dormant. |
+| `EVENTMILL_LLM_PROVIDERS` | Providers this deployment may bind; script defaults include the three standard providers, the optional OpenAI cyber profile (`openai_cyber`), and the optional Anthropic CVP workspace profile (`anthropic_cyber`). Unkeyed providers stay dormant. |
 | `TTYD_USERNAME` | ttyd basic auth username |
 | `TTYD_PASSWORD` | ttyd basic auth password |
 | `EVENTMILL_BUCKET_PREFIX` | Bucket prefix for pillar-based storage resolution |

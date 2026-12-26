@@ -22,18 +22,18 @@ from framework.llm.dispatcher import LLMDispatcher
 from framework.llm.providers import load_provider_manifest, load_tier_specs, vendor_of
 from framework.plugins.protocol import LLMResponse
 
-# One vendor under several provider ids. These reach different models on a
-# different key from "openai", so they bind and are attributed independently,
-# but they are the same lab.
-DAYBREAK_PROVIDERS = ("openai_daybreak_blue",)
+# One vendor under several provider ids. This reaches the same models as
+# "openai" on a different key, so it binds and is attributed independently,
+# but it is the same lab.
+OPENAI_CYBER_PROVIDERS = ("openai_cyber",)
 
-OPENAI_BACKED = ("openai",) + DAYBREAK_PROVIDERS
+OPENAI_BACKED = ("openai",) + OPENAI_CYBER_PROVIDERS
 
 EXPECTED_VENDORS = {
     "gcp_gemini": "google",
     "anthropic": "anthropic",
     "openai": "openai",
-    "openai_daybreak_blue": "openai",
+    "openai_cyber": "openai",
     "anthropic_cyber": "anthropic",
 }
 
@@ -48,7 +48,7 @@ def clean_llm_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "EVENTMILL_MODEL_LIGHT", "EVENTMILL_MODEL_HEAVY",
         "EVENTMILL_MAX_OUTPUT_LIGHT", "EVENTMILL_MAX_OUTPUT_HEAVY",
         "GEMINI_API_KEY", "GEMINI_FLASH_API_KEY", "GEMINI_PRO_API_KEY",
-        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_DAYBREAK_API_KEY",
+        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_CYBER_API_KEY",
         "ANTHROPIC_CYBER_API_KEY",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -65,47 +65,69 @@ def clean_llm_env(monkeypatch: pytest.MonkeyPatch) -> None:
 # ---------------------------------------------------------------------------
 
 
-class TestDaybreakIsAnOrdinaryProvider:
+class TestOpenAICyberIsAnOrdinaryProvider:
     """Nothing about these is a special case. That is the design."""
 
-    @pytest.mark.parametrize("provider_id", DAYBREAK_PROVIDERS)
-    def test_both_tiers_are_declared_on_one_model(self, provider_id: str) -> None:
-        # Both tiers on purpose. With one tier declared, a light-tier plugin
-        # would reach this provider only through _route's take-any-connected-
-        # tier fallback, which works by accident rather than by intent; and
-        # _fallback_client would become a hazard rather than a wasted retry,
-        # because the other tier of the provider would be a different model.
-        specs = load_tier_specs(provider_id)
-        assert set(specs) == {"light", "heavy"}
-        assert len({s.model_id for s in specs.values()}) == 1
+    @pytest.mark.parametrize("provider_id", OPENAI_CYBER_PROVIDERS)
+    def test_it_serves_the_standard_models(self, provider_id: str) -> None:
+        # Same models, so a refusal on one key and an answer on the other is
+        # down to the access and not the model.
+        own, standard = load_tier_specs(provider_id), load_tier_specs("openai")
+        assert {t: s.model_id for t, s in own.items()} == {
+            t: s.model_id for t, s in standard.items()
+        }
 
-    @pytest.mark.parametrize("provider_id", DAYBREAK_PROVIDERS)
-    def test_no_fallback_model_is_declared(self, provider_id: str) -> None:
-        # openai.json's heavy tier falls back to Terra when Sol is retired.
-        # There is no equivalent here: the only correct substitute for this
-        # model is this model, and a comparison run quietly answered from
-        # something else is worse than a failed run.
-        for spec in load_tier_specs(provider_id).values():
-            assert spec.fallback_model_id == ""
-
-    @pytest.mark.parametrize("provider_id", DAYBREAK_PROVIDERS)
-    def test_it_is_not_a_standard_openai_model(self, provider_id: str) -> None:
-        own = load_tier_specs(provider_id)["heavy"].model_id
-        standard = {s.model_id for s in load_tier_specs("openai").values()}
-        assert own not in standard
+    def test_the_old_provider_id_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("EVENTMILL_LLM_PROVIDERS", "openai_daybreak_blue")
+        with pytest.raises(factory.UnknownProviderError):
+            factory.configured_providers()
 
     def test_it_reads_a_key_that_is_not_the_standard_one(self) -> None:
-        for provider_id in DAYBREAK_PROVIDERS:
-            assert factory.key_env_vars(provider_id) == ("OPENAI_DAYBREAK_API_KEY",)
+        for provider_id in OPENAI_CYBER_PROVIDERS:
+            assert factory.key_env_vars(provider_id) == ("OPENAI_CYBER_API_KEY",)
         assert factory.key_env_vars("openai") == ("OPENAI_API_KEY",)
 
-    @pytest.mark.parametrize("provider_id", DAYBREAK_PROVIDERS)
-    def test_the_manifest_advertises_no_document_capability(
-        self, provider_id: str,
-    ) -> None:
-        # An unverified capability token is a promise the router acts on.
-        for spec in load_tier_specs(provider_id).values():
-            assert "native_pdf" not in spec.capabilities
+
+class TestDaybreakAccessIsRequested:
+    """OpenAI grants cyber access per request, not by key alone."""
+
+    @staticmethod
+    def _sent(provider_id: str, document: bool) -> dict:
+        from types import SimpleNamespace
+
+        from framework.llm.backends.base import DocumentPart
+        from framework.llm.clients.openai import OpenAIClient
+
+        sent: dict = {}
+
+        def create(**kw: object) -> SimpleNamespace:
+            sent.update(kw)
+            return SimpleNamespace(status="completed", output_text="ok")
+
+        client = OpenAIClient(model_id="m", tier="heavy", provider_id=provider_id)
+        client._connected = True
+        client._sdk_client = SimpleNamespace(
+            responses=SimpleNamespace(create=create)
+        )
+        if document:
+            doc = DocumentPart(mime_type="application/pdf", inline_bytes=b"%PDF")
+            result = client.query_with_document("p", doc)
+        else:
+            result = client.query_text("p")
+        assert result.ok, result.error
+        return sent
+
+    @pytest.mark.parametrize("document", [False, True])
+    def test_only_the_cyber_provider_asks_for_it(self, document: bool) -> None:
+        cyber = self._sent("openai_cyber", document)
+        assert cyber["extra_body"] == {
+            "access_programs": {"cyber": "daybreak_blue"}
+        }
+        standard = self._sent("openai", document)
+        assert "extra_body" not in standard
+        assert cyber["store"] is False and standard["store"] is False
 
 
 class TestCyberIsAnOrdinaryProvider:
@@ -203,7 +225,7 @@ class TestVendorIsNotProviderId:
         assert {vendor_of(p) for p in OPENAI_BACKED} == {"openai"}
 
     def test_a_colour_is_not_its_own_vendor(self) -> None:
-        for provider_id in DAYBREAK_PROVIDERS:
+        for provider_id in OPENAI_CYBER_PROVIDERS:
             assert vendor_of(provider_id) != provider_id
 
     def test_an_unreadable_manifest_falls_back_to_the_provider_id(self) -> None:
@@ -229,12 +251,12 @@ class TestIdentityIsPerInstance:
     def test_a_client_answers_as_the_provider_it_was_built_for(self) -> None:
         from framework.llm.clients.openai import OpenAIClient
 
-        blue = OpenAIClient(
-            model_id="gpt-daybreak-blue-latest", tier="heavy",
-            api_key_env_var="OPENAI_DAYBREAK_API_KEY",
-            provider_id="openai_daybreak_blue",
+        cyber = OpenAIClient(
+            model_id="gpt-5.6-sol", tier="heavy",
+            api_key_env_var="OPENAI_CYBER_API_KEY",
+            provider_id="openai_cyber",
         )
-        assert blue.provider_id == "openai_daybreak_blue"
+        assert cyber.provider_id == "openai_cyber"
         assert OpenAIClient(model_id="gpt-5.6-sol", tier="heavy").provider_id == (
             "openai"
         )
@@ -245,30 +267,29 @@ class TestIdentityIsPerInstance:
         # the call.
         from framework.llm.clients.openai import OpenAIClient
 
-        blue = OpenAIClient(
-            model_id="gpt-daybreak-blue-latest", tier="heavy",
-            provider_id="openai_daybreak_blue",
+        cyber = OpenAIClient(
+            model_id="gpt-5.6-sol", tier="heavy",
+            provider_id="openai_cyber",
         )
-        assert blue.with_model("gpt-daybreak-blue-2026-09").provider_id == (
-            "openai_daybreak_blue"
+        assert cyber.with_model("gpt-5.6-terra").provider_id == (
+            "openai_cyber"
         )
 
-    def test_capability_lookup_reads_the_instance_manifest(self) -> None:
+    def test_manifest_lookup_reads_the_instance_provider(self) -> None:
+        # Only one of the two files declares access_programs, so reading the
+        # wrong one would hide the difference.
         from framework.llm.clients.openai import OpenAIClient
 
-        blue = OpenAIClient(
-            model_id="gpt-daybreak-blue-latest", tier="heavy",
-            provider_id="openai_daybreak_blue",
+        cyber = OpenAIClient(
+            model_id="gpt-5.6-sol", tier="heavy", provider_id="openai_cyber",
         )
         std = OpenAIClient(model_id="gpt-5.6-sol", tier="heavy")
-        # Declared by openai.json's heavy tier, withheld by Daybreak's until
-        # it is probed. Reading the wrong manifest would hide the difference.
-        assert std.supports("function_calling") is True
-        assert blue.supports("function_calling") is False
+        assert cyber._access_programs() == {"cyber": "daybreak_blue"}
+        assert std._access_programs() is None
 
     def test_the_sdk_install_hint_names_an_extra_that_exists(self) -> None:
         # Derived from the provider id, this produced
-        # eventmill[llm-openai_daybreak_blue] and eventmill[llm-gcp_gemini],
+        # eventmill[llm-openai_cyber] and eventmill[llm-gcp_gemini],
         # neither of which is a real extra.
         pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
         for provider_id in OPENAI_BACKED:
@@ -294,7 +315,7 @@ class TestConcurrentBinding:
     ) -> None:
         monkeypatch.delenv("K_SERVICE", raising=False)
         monkeypatch.setenv("OPENAI_API_KEY", "sk-standard")
-        monkeypatch.setenv("OPENAI_DAYBREAK_API_KEY", "sk-daybreak")
+        monkeypatch.setenv("OPENAI_CYBER_API_KEY", "sk-cyber")
         monkeypatch.setenv("EVENTMILL_LLM_PROVIDERS", " ".join(OPENAI_BACKED))
         shell = EventMillShell(workspace_path=tmp_path)
         shell.do_connect("")
@@ -311,22 +332,22 @@ class TestConcurrentBinding:
                 f"{provider_id} bound a {client.provider_id} client"
             )
         assert {c.model_id for c in bound.values()} == {
-            "gpt-5.6-terra", "gpt-5.6-sol", "gpt-daybreak-blue-latest",
+            "gpt-5.6-terra", "gpt-5.6-sol",
         }
 
-    def test_the_standard_key_never_reaches_a_daybreak_provider(
+    def test_the_standard_key_never_reaches_the_cyber_provider(
         self, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # Separate entitlements. A fallback from one key to the other would
         # look like it worked while billing and logging somewhere else.
         monkeypatch.setenv("OPENAI_API_KEY", "sk-standard")
-        for provider_id in DAYBREAK_PROVIDERS:
+        for provider_id in OPENAI_CYBER_PROVIDERS:
             clients, failures = factory.build_clients(provider_id, connect=False)
             assert clients == {}
             assert failures
-            assert all("OPENAI_DAYBREAK_API_KEY" in f for f in failures)
+            assert all("OPENAI_CYBER_API_KEY" in f for f in failures)
 
-    def test_a_missing_daybreak_key_leaves_every_other_provider_available(
+    def test_a_missing_cyber_key_leaves_every_other_provider_available(
         self, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # The placeholder-seeded steady state: adopting a vendor must never be
@@ -335,10 +356,10 @@ class TestConcurrentBinding:
         monkeypatch.setenv("GEMINI_PRO_API_KEY", "k-pro")
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant")
         monkeypatch.setenv("OPENAI_API_KEY", "sk-standard")
-        monkeypatch.setenv("OPENAI_DAYBREAK_API_KEY", factory.PLACEHOLDER)
+        monkeypatch.setenv("OPENAI_CYBER_API_KEY", factory.PLACEHOLDER)
         available = set(factory.available_providers())
         assert available == {"gcp_gemini", "anthropic", "openai"}
-        assert not available & set(DAYBREAK_PROVIDERS)
+        assert not available & set(OPENAI_CYBER_PROVIDERS)
 
 
 # ---------------------------------------------------------------------------
@@ -346,11 +367,11 @@ class TestConcurrentBinding:
 # ---------------------------------------------------------------------------
 
 
-class _FakeDaybreakClient:
-    """Minimal client that answers as a Daybreak provider."""
+class _FakeOpenAICyberClient:
+    """Minimal client that answers as the OpenAI cyber provider."""
 
-    provider_id = "openai_daybreak_blue"
-    model_id = "gpt-daybreak-blue-latest"
+    provider_id = "openai_cyber"
+    model_id = "gpt-5.6-sol"
     connected = True
     total_tokens_used = 0
 
@@ -370,12 +391,12 @@ class TestResponseAttribution:
         had already made.
         """
         dispatcher = LLMDispatcher(
-            {("openai_daybreak_blue", "heavy"): _FakeDaybreakClient()}
+            {("openai_cyber", "heavy"): _FakeOpenAICyberClient()}
         )
-        result = dispatcher.query_text(prompt="x", provider="openai_daybreak_blue")
+        result = dispatcher.query_text(prompt="x", provider="openai_cyber")
 
         assert result.ok
-        assert result.provider_id == "openai_daybreak_blue"
+        assert result.provider_id == "openai_cyber"
         assert result.vendor == "openai"
 
     def test_provider_and_vendor_answer_different_questions(self) -> None:
@@ -384,7 +405,7 @@ class TestResponseAttribution:
         # them is what would let one lab's two models read as two independent
         # opinions.
         dispatcher = LLMDispatcher(
-            {("openai_daybreak_blue", "heavy"): _FakeDaybreakClient()}
+            {("openai_cyber", "heavy"): _FakeOpenAICyberClient()}
         )
-        result = dispatcher.query_text(prompt="x", provider="openai_daybreak_blue")
+        result = dispatcher.query_text(prompt="x", provider="openai_cyber")
         assert result.provider_id != result.vendor

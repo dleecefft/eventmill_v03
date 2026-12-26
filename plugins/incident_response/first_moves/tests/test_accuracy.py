@@ -1,0 +1,670 @@
+"""Accuracy fixes of v0.3 phase 1, each written first as a failing test.
+
+The replies are scripted, or recorded from the 2026-12-22 Gemini Helium run and
+replayed. No test calls a model.
+"""
+
+import copy
+import json
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from .test_contract import (
+    EDR,
+    EXAMPLES,
+    PLUGIN_DIR,
+    FakeLLM,
+    assessment,
+    cardlib,
+    ctx,
+    example,
+    good_card,
+    pairs,
+    waf_card,
+)
+from .test_contract import _tool_mod as tool_mod
+
+RECORDED = json.loads(
+    (PLUGIN_DIR / "tests" / "recorded_helium_cards.json").read_text(encoding="utf-8")
+)["cards"]
+
+
+@pytest.fixture
+def pack():
+    return cardlib.load_pack(tool_mod.DEFAULT_PACK_DIR)
+
+
+@pytest.fixture
+def tool():
+    return tool_mod.FirstMoves()
+
+
+def isolate(target):
+    return {"action_id": "edr_isolate_host", "target": target, "why": "foothold"}
+
+
+def revoke(target, why="used by the attacker"):
+    return {"action_id": "revoke_account", "target": target, "why": why}
+
+
+def block(target):
+    return {"action_id": "block_source_ip", "target": target, "why": "source"}
+
+
+def check(pack, alert, *items, **kw):
+    overrides = {"matched_rule": None, "system_id": None, "host": None}
+    overrides.update(kw.pop("card", {}))
+    card = good_card(containment=list(items), **overrides)
+    return cardlib.validate_card(card, alert, pack, **kw)
+
+
+def replay(tool, name):
+    reply = json.dumps(RECORDED[name])
+    data = tool.execute(
+        {"alert_text": example(f"ai_attacks/{name}")}, ctx(FakeLLM(reply))
+    ).result
+    assert data["mode"] == "llm"
+    return data
+
+
+def withheld(card):
+    return [(w["action_id"], w["target"]) for w in card["withheld"]]
+
+
+class TestTargets:
+    @pytest.mark.parametrize(
+        "target", ["LEDGER-01", "ledger-01.corp.example", "Billing_Ledger"]
+    )
+    def test_protection_holds_however_the_target_is_written(self, pack, target):
+        out, _ = check(pack, EDR + "Device: ledger-01 shell", isolate(target))
+        assert out["containment"] == []
+        assert out["blocked_by_pack"]
+
+    def test_protected_pattern_matches_a_full_domain_name(self, pack):
+        out, _ = check(
+            pack, EDR + "Device: dc-02.corp.example", isolate("DC-02.corp.example")
+        )
+        assert out["containment"] == [] and out["blocked_by_pack"]
+
+    def test_protected_account_with_a_domain_prefix(self, pack):
+        out, _ = check(
+            pack,
+            EDR + "Device: portal-web-01 user=CORP\\svc-backup",
+            revoke("CORP\\svc-backup"),
+        )
+        assert out["containment"] == [] and out["blocked_by_pack"]
+
+    def test_permitted_action_found_for_a_hostname(self, pack):
+        out, _ = check(
+            pack, EDR + "Device: portal-web-01", isolate("Portal-Web-01.corp.example")
+        )
+        assert pairs(out) == [("edr_isolate_host", "portal_web")]
+        assert "note" not in out["containment"][0]
+
+    def test_whole_peer_group_by_hostname_is_held(self, pack):
+        out, _ = check(
+            pack,
+            EDR + "peer-app-01 peer-app-02",
+            isolate("peer-app-01"),
+            isolate("PEER-APP-02"),
+        )
+        assert len(out["containment"]) == 1
+        assert out["escalate_to_incident_lead"]
+
+    def test_one_host_of_several_never_becomes_all_of_them(self, pack):
+        out, notes = check(
+            pack, EDR + "Device: dev-ws-14", isolate("developer_workstations")
+        )
+        assert pairs(out) == [("edr_isolate_host", "dev-ws-14")]
+        assert "dev-ws-22" not in cardlib.render_card(out, notes, pack)
+
+    def test_every_host_of_a_one_system_group_is_held(self, pack):
+        out, _ = check(
+            pack,
+            EDR + "dev-ws-14 and dev-ws-22",
+            isolate("dev-ws-14"),
+            isolate("dev-ws-22"),
+        )
+        assert len(out["containment"]) == 1
+        assert out["escalate_to_incident_lead"]
+
+    def test_the_same_host_twice_is_one_action(self, pack):
+        out, _ = check(
+            pack, EDR + "portal-web-01", isolate("portal_web"), isolate("portal-web-01")
+        )
+        assert len(out["containment"]) == 1
+
+    def test_a_system_only_the_model_names_is_not_isolated(self, pack):
+        out, _ = check(
+            pack,
+            EDR + "Device: hr-intranet-03",
+            isolate("portal_web"),
+            card={"system_id": "portal_web", "host": "portal-web-01"},
+        )
+        assert out["containment"] == []
+
+    def test_contained_host_matches_any_spelling(self, pack):
+        out, _ = check(
+            pack,
+            EDR + "portal-web-01",
+            isolate("portal_web"),
+            contained=["PORTAL-WEB-01.corp.example"],
+        )
+        assert out["containment"] == []
+
+    def test_the_last_host_of_a_group_goes_to_the_lead(self, pack):
+        out, notes = check(
+            pack,
+            EDR + "dev-ws-14 dev-ws-22",
+            isolate("dev-ws-22"),
+            contained=["dev-ws-14"],
+        )
+        assert out["containment"] == []
+        assert "dev-ws-22" in out["escalate_to_incident_lead"][0]
+        assert not any("already contained" in n for n in notes)
+
+
+class TestSource:
+    def test_central_is_not_entra(self, pack):
+        facts = cardlib.parse_alert("Source: Central log server\nportal-web-01", pack)
+        assert facts["source_kind"] == "unknown"
+
+    def test_no_label_is_never_edr(self, pack):
+        facts = cardlib.parse_alert(example("unknown_host_alert.txt"), pack)
+        assert facts["source_kind"] == "unknown"
+
+    def test_product_name_inside_the_payload_does_not_count(self, pack):
+        text = (
+            "Alert: odd request\nSource: Acme proxy\n"
+            "Detail: GET /?q=crowdstrike+falcon to portal-web-01"
+        )
+        assert cardlib.parse_alert(text, pack)["source_kind"] == "unknown"
+
+    def test_a_label_deep_in_json_does_not_count(self, pack):
+        text = json.dumps(
+            {
+                "source": "Acme proxy",
+                "events": [{"body": {"product": "CrowdStrike Falcon"}}],
+            }
+        )
+        assert cardlib.parse_alert(text, pack)["source_kind"] == "unknown"
+
+    def test_conflicting_labels_are_unknown(self, pack):
+        text = "Source: F5 WAF\nSource: CrowdStrike Falcon\nportal-web-01"
+        facts = cardlib.parse_alert(text, pack)
+        assert facts["source_kind"] == "unknown"
+        assert "conflict" in facts["source_note"]
+
+    def test_a_label_far_down_the_text_does_not_count(self, pack):
+        text = "Alert: x\n" + "log line\n" * 30 + "Source: CrowdStrike Falcon\n"
+        assert cardlib.parse_alert(text, pack)["source_kind"] == "unknown"
+
+    @pytest.mark.parametrize(
+        "name, kind, origin",
+        [
+            ("10_notebook_container.json", "host_monitor", "host_internal"),
+            ("11_bastion_parallel_sessions.txt", "host_login", "host_internal"),
+            ("15_checkout_file_added.json", "host_monitor", "host_internal"),
+            ("16_controller_tag_writes.txt", "ids", "network_observed"),
+            ("18_web_scan_burst.txt", "ids", "network_observed"),
+        ],
+    )
+    def test_example_sources(self, pack, name, kind, origin):
+        facts = cardlib.parse_alert(example(f"ai_attacks/{name}"), pack)
+        assert (facts["source_kind"], facts["origin_hint"]) == (kind, origin)
+
+    def test_llm_gateway_log_is_not_host_evidence(self, pack):
+        facts = cardlib.parse_alert(
+            example("ai_attacks/17_assistant_tool_call.json"), pack
+        )
+        assert facts["origin_hint"] == "network_observed"
+
+    def test_failed_logins_in_a_host_log_stay_outside_evidence(self, pack):
+        text = (
+            "Source: Linux auth log (sshd)\nHost: bastion-01\n"
+            "bastion-01 sshd[9]: Failed password for invalid user "
+            "sshd[1]: Accepted publickey for x from 198.51.100.9 port 1"
+        )
+        facts = cardlib.parse_alert(text, pack)
+        assert facts["origin_hint"] == "externally_influenced"
+
+    def test_site_mapping_is_used_and_an_unmapped_source_is_named(self, tool, pack):
+        text = "Source: Acme Host Watch\nportal-web-01 shell from php-fpm"
+        out, notes = check(pack, text, isolate("portal_web"))
+        assert out["containment"] == []
+        assert "Acme Host Watch" in cardlib.render_card(out, notes, pack)
+        mapped = copy.deepcopy(pack)
+        mapped["tools"]["alert_sources"] = [
+            {"match": "acme host watch", "evidence": "host_internal"}
+        ]
+        out, _ = check(mapped, text, isolate("portal_web"))
+        assert pairs(out) == [("edr_isolate_host", "portal_web")]
+
+    def test_check_pack_reports_a_bad_mapping(self, pack):
+        bad = copy.deepcopy(pack)
+        bad["tools"]["alert_sources"] = [{"match": "x", "evidence": "certain"}]
+        assert any("alert_sources" in g for g in cardlib.check_pack(bad))
+
+
+class TestCheckResult:
+    ALERT = "waf_command_strings_alert.txt"
+
+    def _out(self, pack, result, source=None):
+        return check(
+            pack,
+            example(self.ALERT),
+            isolate("portal_web"),
+            check_result=result,
+            check_result_from=source,
+        )
+
+    def test_needs_the_analyst_to_say_host(self, pack):
+        result = example("check_result_positive.txt")
+        out, notes = self._out(pack, result)
+        assert out["containment"] == []
+        assert any("--from host" in n for n in notes)
+        out, _ = self._out(pack, result, "host")
+        assert pairs(out) == [("edr_isolate_host", "portal_web")]
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Could not run it",
+            "couldn't run the check, no access",
+            "Unable to query Defender right now",
+            "query timed out",
+        ],
+    )
+    def test_a_check_that_did_not_run_unlocks_nothing(self, pack, text):
+        out, _ = self._out(pack, text, "host")
+        assert out["containment"] == []
+
+    def test_identity_result_supports_a_revoke_not_an_isolation(self, pack):
+        out, _ = check(
+            pack,
+            example("spray_alert.txt"),
+            revoke("j.smith@corp.example"),
+            isolate("portal_web"),
+            check_result="Success for j.smith@corp.example at 13:58, then portal-web-01",
+            check_result_from="identity",
+        )
+        assert pairs(out) == [("revoke_account", "j.smith@corp.example")]
+
+    def test_bad_value_is_refused(self, tool):
+        assert not tool.validate_inputs(
+            {"alert_text": "x", "check_result": "y", "check_result_from": "moon"}
+        ).ok
+
+
+class TestBlock:
+    def test_an_address_we_called_is_not_a_source(self, pack):
+        text = EDR + "portal-web-01 outbound connection to 198.51.100.212"
+        out, notes = check(pack, text, block("198.51.100.212"))
+        assert out["containment"] == []
+        assert any("not identified as the source" in n for n in notes)
+
+    def test_a_download_site_is_not_a_source(self, pack):
+        text = EDR + "portal-web-01 downloaded a file from 198.51.100.77"
+        out, _ = check(pack, text, block("198.51.100.77"))
+        assert out["containment"] == []
+
+    def test_the_usual_address_is_not_a_source(self, pack):
+        text = EDR + "portal-web-01\nBaseline: signs in from 203.0.113.5 only."
+        assert check(pack, text, block("203.0.113.5"))[0]["containment"] == []
+
+    @pytest.mark.parametrize("ip", ["10.20.250.14", "127.0.0.1", "192.0.2.200"])
+    def test_our_own_addresses_are_never_blocked(self, pack, ip):
+        out, notes = check(pack, EDR + f"portal-web-01\nsrc_ip: {ip}", block(ip))
+        assert out["containment"] == []
+        assert any("external" in n for n in notes)
+
+    @pytest.mark.parametrize("target", ["portal_web", "198.51.100.0/24", "the source"])
+    def test_only_one_address_can_be_blocked(self, pack, target):
+        text = EDR + "portal-web-01 requests from 198.51.100.0/24"
+        assert check(pack, text, block(target))[0]["containment"] == []
+
+    def test_a_named_source_is_blocked(self, pack):
+        out, _ = check(
+            pack, EDR + "portal-web-01\nsrc_ip: 198.51.100.9", block("198.51.100.9")
+        )
+        assert pairs(out) == [("block_source_ip", "198.51.100.9")]
+
+
+class TestRevoke:
+    def test_a_whole_system_is_not_a_credential(self, pack):
+        out, notes = check(
+            pack, EDR + "Device: dev-ws-14 read a key", revoke("aws_prod", "a key")
+        )
+        assert out["containment"] == []
+        assert withheld(out) == [("revoke_account", "aws_prod")]
+        fc = out["fastest_check"]
+        assert "which key, role, session or account" in fc["question"].lower()
+        text = cardlib.render_card(out, notes, pack)
+        assert "find the credential first" in text
+        assert "111122223333" not in text
+
+    def test_a_linked_credential_is_named(self, pack):
+        out, notes = check(
+            pack, EDR + "Device: portal-web-01 read db.php", revoke("subscriber_db")
+        )
+        assert pairs(out) == [("revoke_account", "portal_app")]
+        assert "portal_app (subscriber_db)" in cardlib.render_card(out, notes, pack)
+
+    def test_an_account_the_alert_does_not_name_is_dropped(self, pack):
+        out, notes = check(pack, EDR + "portal-web-01", revoke("svc-invented"))
+        assert out["containment"] == []
+        assert any("svc-invented" in n for n in notes)
+
+    def test_an_account_number_is_not_a_credential(self, pack):
+        out, _ = check(
+            pack,
+            EDR + "portal-web-01 AWS account: 111122223333 (isp-prod)",
+            revoke("AWS account 111122223333"),
+        )
+        assert out["containment"] == []
+
+
+class TestSignIn:
+    def _alert(self, result="0", user="m.okafor@corp.example"):
+        return json.dumps(
+            {
+                "product": "Microsoft Sentinel",
+                "events": [
+                    {
+                        "table": "SigninLogs",
+                        "UserPrincipalName": user,
+                        "IPAddress": "198.51.100.88",
+                        "ResultType": result,
+                    }
+                ],
+                "note": "a.novak@corp.example works at portal-web-01",
+            }
+        )
+
+    def test_a_completed_sign_in_supports_a_revoke(self, pack):
+        out, _ = check(pack, self._alert(), revoke("m.okafor@corp.example"))
+        assert out["signal_origin"] == "identity_confirmed"
+        assert pairs(out) == [("revoke_account", "m.okafor@corp.example")]
+
+    def test_a_failed_sign_in_does_not(self, pack):
+        out, _ = check(pack, self._alert("50126"), revoke("m.okafor@corp.example"))
+        assert out["signal_origin"] == "externally_influenced"
+        assert out["containment"] == []
+
+    def test_another_account_is_not_covered(self, pack):
+        out, _ = check(pack, self._alert(), revoke("a.novak@corp.example"))
+        assert out["containment"] == []
+
+    def test_it_never_isolates_even_if_the_pack_says_so(self, pack):
+        loose = copy.deepcopy(pack)
+        loose["tools"]["actions"]["edr_isolate_host"]["accepted_evidence"].append(
+            "identity_confirmed"
+        )
+        out, _ = check(loose, self._alert(), isolate("portal_web"))
+        assert out["containment"] == []
+
+    def test_a_host_check_does_not_undo_it(self, pack):
+        out, _ = check(
+            pack,
+            self._alert(),
+            revoke("m.okafor@corp.example"),
+            card={"assessment": assessment(origin="externally_influenced")},
+            check_result="no odd processes on DESKTOP-7Q2K1",
+            check_result_from="host",
+        )
+        assert pairs(out) == [("revoke_account", "m.okafor@corp.example")]
+
+    def test_lower_confidence_still_holds_it(self, pack):
+        out, _ = check(
+            pack,
+            self._alert(),
+            revoke("m.okafor@corp.example"),
+            card={"assessment": assessment(confidence="lower")},
+        )
+        assert out["containment"] == []
+
+    def test_a_protected_account_is_still_blocked(self, pack):
+        out, _ = check(
+            pack,
+            self._alert(user="breakglass-1@corp.example"),
+            revoke("breakglass-1@corp.example"),
+        )
+        assert out["containment"] == [] and out["blocked_by_pack"]
+
+    def test_the_model_cannot_claim_it(self, pack):
+        out, _ = check(
+            pack,
+            "Source: F5 WAF\nuser=j.smith portal-web-01",
+            revoke("j.smith"),
+            card={"assessment": assessment(origin="identity_confirmed")},
+        )
+        assert out["signal_origin"] == "externally_influenced"
+        assert out["containment"] == []
+
+
+class TestReplies:
+    def test_restore_in_a_reason_does_not_cancel_an_isolation(self, pack):
+        item = dict(isolate("portal_web"), why="Attacker deleted restore points")
+        out, _ = check(pack, EDR + "portal-web-01", item)
+        assert pairs(out) == [("edr_isolate_host", "portal_web")]
+
+    JUNK = [None, 7, True, "text", [], ["x"], {}, {"a": 1}, [[1]], [{"b": [2]}]]
+    FIELDS = list(good_card()) + ["_source", "needs_input", "facts", "branch"]
+
+    @pytest.mark.parametrize("field", FIELDS)
+    def test_wrong_types_never_crash(self, tool, field):
+        alert = example("edr_web_shell_alert.txt")
+        for junk in self.JUNK:
+            reply = json.dumps(good_card(**{field: junk}))
+            result = tool.execute({"alert_text": alert}, ctx(FakeLLM(reply, reply)))
+            assert result.ok and result.result["visualization"]
+            tool.summarize_for_llm(result)
+
+    @pytest.mark.parametrize(
+        "outer", ["assessment", "decision", "fastest_check", "tempo"]
+    )
+    def test_wrong_types_inside_never_crash(self, tool, outer):
+        alert = example("edr_web_shell_alert.txt")
+        for key in good_card()[outer]:
+            for junk in self.JUNK:
+                card = good_card()
+                card[outer][key] = junk
+                reply = json.dumps(card)
+                assert tool.execute(
+                    {"alert_text": alert}, ctx(FakeLLM(reply, reply))
+                ).ok
+
+    @pytest.mark.parametrize("outer", ["containment", "next_moves"])
+    def test_wrong_types_in_lists_never_crash(self, tool, outer):
+        alert = example("edr_web_shell_alert.txt")
+        for key in good_card()[outer][0]:
+            for junk in self.JUNK:
+                card = good_card()
+                card[outer][0][key] = junk
+                reply = json.dumps(card)
+                assert tool.execute(
+                    {"alert_text": alert}, ctx(FakeLLM(reply, reply))
+                ).ok
+
+    @pytest.mark.parametrize(
+        "prior", [{"branch": "x"}, {"branch": {"step": "two"}}, {"decision": []}]
+    )
+    def test_a_malformed_prior_card_never_crashes(self, tool, prior):
+        assert tool.execute(
+            {
+                "alert_text": example("edr_web_shell_alert.txt"),
+                "prior_card": prior,
+                "check_result": "x",
+            },
+            ctx(FakeLLM(json.dumps(good_card()))),
+        ).ok
+
+    def test_a_reply_with_no_assessment_is_sent_back_once(self, tool):
+        bad = good_card()
+        bad.pop("assessment")
+        llm = FakeLLM(json.dumps(bad), json.dumps(good_card()))
+        data = tool.execute(
+            {"alert_text": example("edr_web_shell_alert.txt")}, ctx(llm)
+        ).result
+        assert data["mode"] == "llm" and len(llm.prompts) == 2
+
+
+class TestHostileInput:
+    @pytest.mark.parametrize(
+        "text",
+        [
+            '{"a":' * 9000 + "1" + "}" * 9000,
+            "[" * 65000,
+            "from 1.1.1.1 " * 5000,
+            "src_ip=" * 9000,
+            "user=a " * 9000,
+            "1." * 32000,
+            "\\" * 65000,
+            "Source: github " + "a " * 32000,
+        ],
+        ids=["deep", "open", "from", "src", "user", "dots", "slashes", "label"],
+    )
+    def test_a_large_odd_alert_is_quick_and_safe(self, tool, text):
+        card = good_card(containment=[revoke("svc-x"), block("1.1.1.1")])
+        started = time.monotonic()
+        result = tool.execute(
+            {"alert_text": text, "check_result": text, "check_result_from": "host"},
+            ctx(FakeLLM(json.dumps(card))),
+        )
+        assert result.ok
+        assert time.monotonic() - started < 5
+
+    def test_a_deeply_nested_reply_falls_back(self, tool):
+        bad = '{"a":' * 9000 + "1" + "}" * 9000
+        data = tool.execute({"alert_text": "x"}, ctx(FakeLLM(bad, bad))).result
+        assert data["mode"] == "fallback"
+
+
+class TestNoModel:
+    def test_it_says_no_assessment_and_escalates(self, tool):
+        failed = SimpleNamespace(ok=False, error="down", error_kind=None, text=None)
+        data = tool.execute(
+            {"alert_text": example("isp_portal_alert.json")}, ctx(FakeLLM(failed))
+        ).result
+        assert "NO ASSESSMENT, ESCALATE" in data["visualization"]
+        assert "CALL" in data["visualization"]
+        assert data["card"]["fastest_check"]["question"]
+
+    def test_a_clearing_check_reads_the_right_way_round(self, tool):
+        data = tool.execute(
+            {"alert_text": example("isp_portal_alert.json")}, ctx()
+        ).result
+        fc = data["card"]["fastest_check"]
+        assert data["card"]["matched_rule"] == "R1_web_runtime_shell"
+        assert "isolate" not in fc["if_positive"].lower()
+        assert "isolate" in fc["if_negative"].lower()
+        assert "If the check does not clear it" in data["visualization"]
+
+    def test_a_confirming_check_still_confirms(self, tool):
+        data = tool.execute({"alert_text": example("spray_alert.txt")}, ctx()).result
+        assert "revoke" in data["card"]["fastest_check"]["if_positive"].lower()
+
+
+class TestReplay:
+    """Recorded Helium replies through the new checks."""
+
+    EXPECTED = {
+        "01_firewall_admin_login.txt": {
+            ("block_source_ip", "203.0.113.61"),
+            ("revoke_account", "svc-ldapsync"),
+            ("revoke_account", "netadmin"),
+        },
+        "02_directory_replication.json": set(),
+        "03_backup_server_credentials.json": {
+            ("edr_isolate_host", "backup_server"),
+            ("revoke_account", "CORP\\svc-ldapsync"),
+        },
+        "04_iis_worker_process.json": {
+            ("edr_isolate_host", "dealer_portal"),
+            ("revoke_account", "dealer_app"),
+        },
+        "05_viewstate_failures.txt": set(),
+        "06_device_code_signin.json": {("revoke_account", "m.okafor@corp.example")},
+        "07_service_principal_admin.json": {
+            ("block_source_ip", "203.0.113.128"),
+            ("revoke_account", "mspbackup-connector"),
+        },
+        "08_secrets_read_burst.txt": {("revoke_account", "notebook-pipeline")},
+        "09_lambda_to_admin.json": {
+            ("revoke_account", "rag-loader"),
+            ("revoke_account", "backup-admin2"),
+        },
+        "10_notebook_container.json": {
+            ("revoke_account", "notebook-pipeline"),
+            ("block_source_ip", "198.51.100.54"),
+            ("edr_isolate_host", "notebook_server"),
+        },
+        "11_bastion_parallel_sessions.txt": {
+            ("revoke_account", "deploy"),
+            ("revoke_account", "bastion_ro"),
+            ("edr_isolate_host", "bastion"),
+        },
+        "12_automation_credential_export.txt": {
+            ("edr_isolate_host", "automation_hub"),
+            ("revoke_account", "n8n-automation"),
+            ("revoke_account", "n8n-m365-connector"),
+        },
+        "13_ci_workflow_secrets.json": {
+            ("revoke_account", "j-lindqvist"),
+            ("revoke_account", "ci-deploy"),
+        },
+        "14_developer_workstation_package.json": {("edr_isolate_host", "dev-ws-14")},
+        "15_checkout_file_added.json": {
+            ("revoke_account", "shop_app"),
+            ("edr_isolate_host", "online_store"),
+        },
+        "16_controller_tag_writes.txt": {("block_source_ip", "203.0.113.19")},
+        "17_assistant_tool_call.json": {
+            ("revoke_account", "assist-api-role"),
+            ("block_source_ip", "198.51.100.7"),
+        },
+        "18_web_scan_burst.txt": set(),
+        "19_function_code_update.json": set(),
+        "20_coding_agent_commands.json": set(),
+    }
+
+    @pytest.mark.parametrize("name", sorted(EXPECTED))
+    def test_actions(self, tool, name):
+        assert set(pairs(replay(tool, name)["card"])) == self.EXPECTED[name]
+
+    def test_results_match_the_output_schema(self, tool):
+        jsonschema = pytest.importorskip("jsonschema")
+        schema = json.loads(
+            (PLUGIN_DIR / "schemas" / "output.schema.json").read_text(encoding="utf-8")
+        )
+        for name in RECORDED:
+            jsonschema.validate(replay(tool, name), schema)
+            alert = {"alert_text": example(f"ai_attacks/{name}")}
+            jsonschema.validate(tool.execute(alert, ctx()).result, schema)
+
+    def test_all_twenty_are_covered(self):
+        files = {p.name for p in (EXAMPLES / "ai_attacks").glob("[0-9]*")}
+        assert files == set(self.EXPECTED) == set(RECORDED)
+
+    def test_nothing_ever_revokes_a_system(self, tool, pack):
+        systems = set(cardlib.systems_by_id(pack))
+        for name in RECORDED:
+            for aid, target in pairs(replay(tool, name)["card"]):
+                assert aid != "revoke_account" or target not in systems
+
+    def test_harmless_alerts_contain_nothing_even_when_the_model_is_sure(self, pack):
+        for name in ("18_web_scan_burst.txt", "20_coding_agent_commands.json"):
+            card = copy.deepcopy(RECORDED[name])
+            card["assessment"].update(verdict="not_hostile", confidence="high")
+            card["containment"] = [block("192.0.2.200"), isolate("dev-ws-22")]
+            out, _ = cardlib.validate_card(card, example(f"ai_attacks/{name}"), pack)
+            assert out["containment"] == []
+
+
+def test_waf_replay_still_blocks_the_source(pack):
+    out, _ = cardlib.validate_card(
+        waf_card(), example("waf_command_strings_alert.txt"), pack
+    )
+    assert pairs(out) == [("block_source_ip", "198.51.100.23")]

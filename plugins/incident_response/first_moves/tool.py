@@ -89,7 +89,7 @@ class FirstMoves:
     def metadata(self) -> dict[str, Any]:
         return {
             "tool_name": "first_moves",
-            "version": "0.2.0",
+            "version": "0.3.0",
             "pillar": "incident_response",
         }
 
@@ -115,6 +115,12 @@ class FirstMoves:
             elif isinstance(result, str) and len(result) > MAX_ALERT_CHARS:
                 errors.append(
                     f"check_result is over {MAX_ALERT_CHARS} characters; paste the part that answers the check"
+                )
+            origin = payload.get("check_result_from")
+            if origin is not None and origin not in cardlib.CHECK_SOURCES:
+                errors.append(
+                    "'check_result_from' must be one of: "
+                    + ", ".join(cardlib.CHECK_SOURCES)
                 )
             prior = payload.get("prior_card")
             if prior is not None and not isinstance(prior, dict):
@@ -223,6 +229,7 @@ class FirstMoves:
             return ToolResult(ok=False, error_code="ARTIFACT_NOT_FOUND", message=err)
 
         check_result = payload.get("check_result") or None
+        check_result_from = payload.get("check_result_from")
         prior_card = payload.get("prior_card")
         contained = [c.strip() for c in payload.get("contained") or [] if c.strip()]
         facts = cardlib.parse_alert(alert_text, pack)
@@ -233,6 +240,7 @@ class FirstMoves:
             and getattr(context, "llm_enabled", True)
         )
         calls: list[dict[str, Any]] = []
+        refusal = None
         card = None
         reason = "no model connected" if llm is None else "model use turned off"
 
@@ -245,28 +253,36 @@ class FirstMoves:
                 policy=pack.get("policy"),
                 prior_card=prior_card,
                 check_result=check_result,
+                check_result_from=check_result_from,
                 contained=contained,
             )
             card, reason = self._ask_model(llm, prompt, calls)
+            refusal = calls[-1].get("refusal") if calls else None
 
+        checks = {
+            "check_result": check_result,
+            "check_result_from": check_result_from,
+            "contained": contained,
+            "prior_card": prior_card,
+            "facts": facts,
+        }
+        notes: list[str] = []
+        mode = "llm"
+        if card is not None:
+            card["_source"] = {"mode": "llm"}
+            try:
+                card, notes = cardlib.validate_card(card, alert_text, pack, **checks)
+            except Exception as exc:  # noqa: BLE001 - a bad reply must not stop triage
+                reason = f"model reply could not be checked ({type(exc).__name__})"
+                card = None
         if card is None:
+            mode = "fallback"
             card = cardlib.fallback_card(
                 alert_text, pack, reason or "model reply unusable", check_result
             )
-            mode = "fallback"
-        else:
-            card["_source"] = {"mode": "llm"}
-            mode = "llm"
-
-        card, notes = cardlib.validate_card(
-            card,
-            alert_text,
-            pack,
-            check_result=check_result,
-            contained=contained,
-            prior_card=prior_card,
-            facts=facts,
-        )
+            if refusal:
+                card["_source"]["refusal"] = refusal
+            card, notes = cardlib.validate_card(card, alert_text, pack, **checks)
         text = cardlib.render_card(card, notes, pack)
         elapsed = round(time.monotonic() - started, 2)
         return ToolResult(
@@ -275,6 +291,7 @@ class FirstMoves:
                 "action": "respond",
                 "mode": mode,
                 "fallback_reason": None if mode == "llm" else reason,
+                "refusal": refusal,
                 "decision": card["decision"]["value"],
                 "assessment": card["assessment"],
                 "branch": card["branch"],
@@ -323,6 +340,16 @@ class FirstMoves:
                     "reply_chars": len(getattr(response, "text", None) or ""),
                 }
             )
+            if getattr(response, "error_kind", None) == "content_filtered":
+                said = getattr(response, "refusal", None)
+                calls[-1]["refusal"] = {
+                    "model": getattr(response, "model_used", None),
+                    "stage": getattr(said, "stage", None),
+                    "reason": getattr(said, "reason", None),
+                    "explained": bool(getattr(said, "explained", False)),
+                    "message": getattr(said, "message", None),
+                }
+                return None, "the model refused the request"
             if not getattr(response, "ok", False):
                 return (
                     None,
@@ -331,9 +358,15 @@ class FirstMoves:
             if getattr(response, "truncated", False):
                 return None, "model reply hit the output cap"
             reply_text = getattr(response, "text", None)
+            if not (reply_text or "").strip():
+                # The repair prompt carries the reply, not the alert, so with
+                # no reply the model would be asked to repair nothing.
+                return None, "the model sent an empty reply and gave no reason"
             card, problem = cardlib.parse_card(reply_text)
             if card is not None:
-                return card, None
+                problem = cardlib.reply_problem(card)
+                if problem is None:
+                    return card, None
         return None, f"model reply unusable after one repair ({problem})"
 
     def summarize_for_llm(self, result: ToolResult) -> str:
@@ -358,6 +391,13 @@ class FirstMoves:
             f"{a.get('verdict', 'unclear')}, {a.get('confidence', 'lower')} confidence; "
             f"stage {card.get('stage')}, route {card.get('matched_rule')}.",
         ]
+        refusal = data.get("refusal")
+        if refusal:
+            parts.append(
+                f"MODEL REFUSED ({refusal.get('model')}, reason "
+                f"{refusal.get('reason') or 'not given'}): this card is pack rules "
+                "only, and the refusal says nothing about the alert."
+            )
         for item in (card.get("containment") or [])[:3]:
             parts.append(f"Action: {item.get('action_id')} on {item.get('target')}.")
         for item in (card.get("blocked_by_pack") or [])[:2]:

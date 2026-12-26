@@ -55,7 +55,7 @@
       "match_keywords": ["credential", "tnsnames.ora", "wp-config.php", ".env", "database.yml", "application.properties", "config file read", ".pgpass"],
       "action_id": "revoke_account",
       "fastest_check": {
-        "purpose": "clear",
+        "purpose": "confirm",
         "question": "Did the application's database account touch sensitive tables from an unusual host in the last 30 minutes?",
         "tool_id": "oracle_audit",
         "pseudo_query": "SELECT EVENT_TIMESTAMP, DBUSERNAME, USERHOST, ACTION_NAME, OBJECT_NAME FROM UNIFIED_AUDIT_TRAIL WHERE DBUSERNAME = '<app account>' AND EVENT_TIMESTAMP > SYSTIMESTAMP - INTERVAL '30' MINUTE",

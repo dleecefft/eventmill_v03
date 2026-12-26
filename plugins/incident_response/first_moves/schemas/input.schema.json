@@ -30,6 +30,15 @@
       "maxLength": 65536,
       "description": "What the analyst found when running the previous card's check. Treated as untrusted evidence; First Moves never claims to have run the check."
     },
+    "check_result_from": {
+      "type": "string",
+      "enum": [
+        "host",
+        "identity",
+        "network"
+      ],
+      "description": "Where the analyst says the check result came from (trusted). Only host can justify isolating; identity can support revoking an account the result names. Omitted: the result adds no evidence type."
+    },
     "prior_card": {
       "type": "object",
       "description": "The card object from the previous respond result; the next card builds on it and counts the step."

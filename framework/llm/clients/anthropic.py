@@ -31,7 +31,7 @@ import os
 import time
 from typing import Any
 
-from ...plugins.protocol import LLMResponse, QueryHints
+from ...plugins.protocol import LLMRefusal, LLMResponse, QueryHints
 from ..backends.base import DocumentPart, DocumentUnavailable
 from ..model_client import PROBE_PROMPT, LLMProbeResult, compose_prompt
 from ..providers import load_tier_specs, ping_budget
@@ -427,6 +427,14 @@ class AnthropicClient:
                 "content_filtered",
                 finish_reason=stop,
                 token_usage=usage,
+                model_version=getattr(message, "model", None),
+                refusal=LLMRefusal(
+                    stage="reply" if _text_of(message) else "prompt",
+                    reason=category,
+                    message=getattr(details, "explanation", None),
+                    explained=bool(category),
+                    request_id=getattr(message, "_request_id", None),
+                ),
             )
 
         return LLMResponse(

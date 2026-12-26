@@ -593,6 +593,8 @@ nothing.
 
 *`openai_daybreak_red` was removed on 2026-10-10 (`docs/change_log/2026-10-10-daybreak-red-removed.md`). This stage is kept as written; `openai_daybreak_blue` is the one Daybreak provider left.*
 
+*`openai_daybreak_blue` was replaced by `openai_cyber` on 2026-12-22 (`docs/change_log/2026-12-22-openai-cyber-provider.md`).*
+
 The three-vendor shape held, so this adds to it rather than reshaping it. Each
 colour is an ordinary provider with its own manifest, its own model declared
 under **both** tiers, and a shared credential in `OPENAI_DAYBREAK_API_KEY`.

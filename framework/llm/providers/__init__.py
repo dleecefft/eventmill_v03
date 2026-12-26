@@ -149,6 +149,40 @@ def vendor_of(provider_id: str = DEFAULT_PROVIDER_ID) -> str:
     return str(manifest.get("vendor") or "") or provider_id
 
 
+def refusal_advice(provider_id: str, refusal: Any) -> str:
+    """What an operator can do about one refusal, from the provider's reason.
+
+    Verified access is suggested only when the provider named its cyber rule.
+    An unexplained block may have nothing to do with it, and an application
+    that cannot help costs a team days.
+    """
+    access = (load_provider_manifest(provider_id) or {}).get("verified_access") or {}
+    program = access.get("program")
+    reason = getattr(refusal, "reason", None)
+    if reason and reason in (access.get("cyber_reasons") or []):
+        if access.get("active"):
+            return (
+                f"This provider's key is meant to come from an account verified "
+                f"under {program}. Check that it does. Verification reduces "
+                f"blocks but does not remove them all: {access.get('url')}"
+            )
+        return (
+            f"The provider's cyber safeguard blocked this. A key from an account "
+            f"verified under its {program} may be allowed to do this work: "
+            f"{access.get('url')} Event Mill uses that key as provider "
+            f"'{access.get('provider_id')}'."
+        )
+    if not getattr(refusal, "explained", False):
+        text = "The provider did not say why, so do not assume a cyber rule."
+        if program:
+            return f"{text} Verified access ({program}) may or may not help."
+        return f"{text} We know of no verified-access program for this provider."
+    return (
+        "The provider named a reason that is not its cyber rule, so cyber "
+        "verification is unlikely to change it."
+    )
+
+
 def load_tier_specs(
     provider_id: str = DEFAULT_PROVIDER_ID,
 ) -> dict[str, TierSpec]:
@@ -365,6 +399,73 @@ def output_limits(
     )
 
 
+
+def price_for(
+    provider_id: str, model_id: str | None, today: str | None = None,
+) -> dict[str, Any] | None:
+    """USD per 1M tokens for one model, from its provider manifest's pricing block.
+
+    Keyed by model id rather than tier, because a fallback or an env override
+    can serve a model the tier does not name. An entry with ``until`` (an ISO
+    date) switches to its ``then`` rates after that day, so an introductory
+    price does not silently outlive itself. None when the manifest prices
+    nothing for this model: the caller logs the cost as unknown rather than
+    borrowing another model's rate.
+    """
+    if not model_id:
+        return None
+    manifest = load_provider_manifest(provider_id) or {}
+    pricing = manifest.get("pricing") or {}
+    entry = (pricing.get("models") or {}).get(model_id)
+    if not isinstance(entry, dict):
+        return None
+    rates = entry
+    until = entry.get("until")
+    if until and isinstance(entry.get("then"), dict):
+        from datetime import date
+
+        if (today or date.today().isoformat()) > str(until):
+            rates = entry["then"]
+    try:
+        return {
+            "input_per_mtok": float(rates["input_per_mtok"]),
+            "output_per_mtok": float(rates["output_per_mtok"]),
+            "as_of": pricing.get("as_of"),
+        }
+    except (KeyError, TypeError, ValueError):
+        logger.warning("Pricing entry for %s/%s is malformed", provider_id, model_id)
+        return None
+
+
+def billed_output_tokens(usage: dict[str, int] | None) -> int:
+    """Tokens billed at the output rate, whichever way the vendor reports thinking.
+
+    Anthropic and OpenAI count thinking inside completion_tokens; Gemini
+    reports it as a separate thinking_tokens figure that total_tokens includes.
+    total minus prompt covers all three; completion alone is the floor.
+    """
+    if not usage:
+        return 0
+    prompt = int(usage.get("prompt_tokens") or 0)
+    completion = int(usage.get("completion_tokens") or 0)
+    total = int(usage.get("total_tokens") or 0)
+    return max(completion, total - prompt)
+
+
+def estimate_cost_usd(
+    price: dict[str, Any] | None, usage: dict[str, int] | None,
+) -> float | None:
+    """Standard-rate cost of one call, or None when either side is unknown."""
+    if not price or not usage:
+        return None
+    prompt = int(usage.get("prompt_tokens") or 0)
+    output = billed_output_tokens(usage)
+    cost = (
+        prompt * price["input_per_mtok"] + output * price["output_per_mtok"]
+    ) / 1_000_000
+    return round(cost, 6)
+
+
 __all__ = [
     "DEFAULT_MEDIA_RESOLUTION",
     "DEFAULT_THINKING_LEVEL",
@@ -373,6 +474,10 @@ __all__ = [
     "OutputLimits",
     "TierSpec",
     "accepted_thinking_levels",
+    "billed_output_tokens",
+    "estimate_cost_usd",
+    "price_for",
+    "refusal_advice",
     "ping_budget",
     "load_provider_manifest",
     "load_tier_specs",

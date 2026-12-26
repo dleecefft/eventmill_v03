@@ -1,0 +1,13 @@
+{
+  "title": "Device code sign-in followed by new device registration",
+  "severity": "Medium",
+  "product": "Microsoft Sentinel",
+  "tenant": "ispdemo-tenant",
+  "timeGenerated": "2026-12-15T09:26:10Z",
+  "events": [
+    {"table": "SigninLogs", "TimeGenerated": "2026-12-15T09:21:48Z", "UserPrincipalName": "m.okafor@corp.example", "AppDisplayName": "Microsoft Authentication Broker", "AuthenticationProtocol": "deviceCode", "IPAddress": "198.51.100.88", "ResultType": "0", "ConditionalAccessStatus": "notApplied"},
+    {"table": "AuditLogs", "TimeGenerated": "2026-12-15T09:22:31Z", "OperationName": "Register device", "InitiatedBy": "m.okafor@corp.example", "TargetResources": "DESKTOP-7Q2K1 (Windows, not managed)"},
+    {"table": "OfficeActivity", "TimeGenerated": "2026-12-15T09:25:02Z", "Operation": "MailItemsAccessed", "UserId": "m.okafor@corp.example", "ClientIP": "198.51.100.88", "count": 640}
+  ],
+  "context": "User's usual sign-in address range is 192.0.2.0/24. No device code sign-in by this user in the last 90 days."
+}

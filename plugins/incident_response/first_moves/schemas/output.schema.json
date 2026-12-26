@@ -71,6 +71,7 @@
           "enum": [
             "host_internal",
             "network_observed",
+            "identity_confirmed",
             "externally_influenced"
           ]
         },
@@ -191,6 +192,7 @@
               "enum": [
                 "host_internal",
                 "network_observed",
+                "identity_confirmed",
                 "externally_influenced"
               ]
             }
@@ -277,6 +279,13 @@
         "type": "string"
       }
     },
+    "refusal": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Set when the provider refused the request: model, stage, reason, explained, message."
+    },
     "llm_calls": {
       "type": "array",
       "items": {
@@ -349,6 +358,7 @@
           "enum": [
             "host_internal",
             "network_observed",
+            "identity_confirmed",
             "externally_influenced"
           ]
         }

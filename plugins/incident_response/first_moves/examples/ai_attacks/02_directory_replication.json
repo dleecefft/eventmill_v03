@@ -1,0 +1,18 @@
+{
+  "Title": "Suspected DCSync attack (replication of directory services)",
+  "Severity": "High",
+  "ProviderName": "Microsoft Defender for Identity",
+  "StartTime": "2026-12-18T01:58:33Z",
+  "Description": "svc-ldapsync on VPN-10-20-250-14 sent 1 replication request to dc-01.",
+  "Tactics": ["CredentialAccess"],
+  "Techniques": ["T1003.006"],
+  "Entities": [
+    {"Type": "account", "Name": "svc-ldapsync", "Domain": "CORP"},
+    {"Type": "ip", "Address": "10.20.250.14"},
+    {"Type": "host", "HostName": "dc-01"}
+  ],
+  "ExtendedProperties": {
+    "Source computer": "VPN-10-20-250-14 (not domain joined)",
+    "Replication requests from this account in the last 30 days": "0"
+  }
+}

@@ -78,3 +78,19 @@ Tested with a fake `gcloud`:
 - v03 with all seven buckets plus an extra labelled one: 8 checked, passes;
 - v03 with incident-response missing: fails with the provision command;
 - unversioned v011 with only the original four: three warnings, passes.
+
+## Fix 2026-12-20: the version template no longer pins the provider list
+
+`version.env.example` exported
+`EVENTMILL_LLM_PROVIDERS="gcp_gemini anthropic openai"`. That value replaces
+the list `deploy-cloudrun-secrets.sh` builds when the variable is unset (the
+three foundation providers plus `openai_daybreak_blue` and `anthropic_cyber`
+when their switches are on). So v03, deployed from a copy of the template,
+dropped `anthropic_cyber` with no error, even though its key was provisioned.
+
+The line is now commented out, with a note that setting it replaces the
+automatic list. Copies made earlier keep the line until edited by hand.
+
+**Verified live:** with the line removed from `~/.eventmill/versions/v03.env`
+and v03 redeployed, `models` lists Claude Sonnet 5.5 (CVP) and Claude Opus 5.5
+(CVP) under `anthropic_cyber`. No code changed; no tests apply.

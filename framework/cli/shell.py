@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import Any
 
 from ..logging.structured import get_logger, setup_logging, log_user_activity, log_llm_interaction, set_user_context
+from ..logging.refusal_log import REFUSAL_LOG, refusals_path, summarize_refusals
+from ..logging.turn_log import ENV_ENABLE as TESTLOG_ENV, TURN_LOG, Tee, format_summary
 from ..session.manager import SessionManager
 from ..session.models import Pillar, ToolExecution, ToolExecutionStatus
 from ..plugins.loader import PluginLoader, LoadedPlugin
@@ -370,6 +372,11 @@ class EventMillShell(cmd.Cmd):
         self._last_file_listing: FileListing | None = None
         # Last First Moves card and the alert behind it, for 'result'.
         self._first_moves_last: dict[str, Any] | None = None
+        # Test log ('testlog on'): the stdout copy for the turn in progress.
+        self._turn_tee: Tee | None = None
+        self._turn_stdout: Any = None
+        if os.environ.get(TESTLOG_ENV, "").strip().lower() in ("1", "true", "on", "yes"):
+            TURN_LOG.enable()
         
         # Initialize storage resolver
         # In Cloud Run (K_SERVICE set), use GCS resolver; otherwise local
@@ -759,7 +766,7 @@ class EventMillShell(cmd.Cmd):
                 })
             if not models:
                 models.append({
-                    "id": "gemini-3.8-flash",
+                    "id": "gemini-helium",
                     "name": "Gemini (default)",
                     "tier": "light",
                     "env_var": "GEMINI_API_KEY",
@@ -3467,6 +3474,12 @@ class EventMillShell(cmd.Cmd):
         
         tool_name = parts[0]
         plugin = self.plugin_loader.get(tool_name)
+        TURN_LOG.set_tool(tool_name)
+        active = self.session_manager.get_current_session()
+        REFUSAL_LOG.set_context(
+            tool_name,
+            str(active.active_pillar) if active and active.active_pillar else None,
+        )
         
         if not plugin:
             print(f"  Tool not found: {tool_name}")
@@ -3857,6 +3870,9 @@ class EventMillShell(cmd.Cmd):
           result                   then paste the check's output (any number of
                                    lines); it ends like an alert paste does
           result <one line>        e.g. result no child processes in 60 minutes
+          result --from host ...   the evidence came from the host's own logs (or
+                                   identity: sign-in logs, network: network logs);
+                                   without it the result cannot justify isolating
           result --contained portal-web-01 ...
                                    what is contained now
           result --no-llm ...      pack rules only, no model call
@@ -3873,16 +3889,27 @@ class EventMillShell(cmd.Cmd):
         if not last:
             print("  No First Moves card in this shell yet. Paste an alert first.")
             return
-        raw, contained = self._take_contained_flag(arg.strip())
-        use_llm = True
-        if raw.startswith("--no-llm"):
-            use_llm = False
-            raw = raw[len("--no-llm"):].strip()
-        raw, more = self._take_contained_flag(raw)
-        contained = contained or more or last.get("contained")
+        raw, use_llm, contained, origin = arg.strip(), True, None, None
+        while True:
+            raw, names = self._take_contained_flag(raw)
+            contained = names or contained
+            if re.match(r"--no-llm(\s|$)", raw):
+                use_llm, raw = False, raw[len("--no-llm"):].strip()
+                continue
+            flag = re.match(r"--from(?:\s+(\S+))?\s*(.*)$", raw, re.S)
+            if flag:
+                origin, raw = (flag.group(1) or "").lower(), flag.group(2).strip()
+                if origin not in ("host", "identity", "network"):
+                    print("  Use --from host, --from identity or --from network.")
+                    return
+                continue
+            if not names:
+                break
+        contained = contained or last.get("contained")
         text = raw if raw else self._capture_alert_paste(what="the check result")
         if text is None:
             return
+        TURN_LOG.add_input("check_result", text)
         payload: dict[str, Any] = {
             "action": "respond",
             "use_llm": use_llm,
@@ -3893,6 +3920,8 @@ class EventMillShell(cmd.Cmd):
             payload["alert_text"] = last["alert_text"]
         elif last.get("alert_file"):
             payload["alert_file"] = last["alert_file"]
+        if origin:
+            payload["check_result_from"] = origin
         if contained:
             payload["contained"] = contained
         self.do_run("first_moves " + json.dumps(payload))
@@ -3914,6 +3943,7 @@ class EventMillShell(cmd.Cmd):
         contained: list[str] | None = None,
     ) -> None:
         """Run First Moves on alert text already in hand."""
+        TURN_LOG.add_input("alert", text)
         if not self.session_manager.get_current_session():
             print("  No active session. Use 'new' to create one.")
             return
@@ -3999,7 +4029,58 @@ class EventMillShell(cmd.Cmd):
             lines.append(line)
         return lines
 
+    # Commands whose turn is written to turns.jsonl even with no model call:
+    # the analyst's requests, as opposed to housekeeping such as 'help'. A turn
+    # that called a model, or that sent pasted text, is always written.
+    TESTLOG_ANALYST_COMMANDS = frozenset({"alert", "result", "first_moves", "run", "ask"})
+    TESTLOG_SKIP = frozenset({"testlog", "exit", "quit", "EOF"})
+
     def precmd(self, line: str) -> str:
+        """Open a test-log turn when the log is on, then check for a paste."""
+        self._turn_begin(line)
+        result = self._precmd_paste(line)
+        if result == "" and line.strip():
+            TURN_LOG.set_command("<paste>")
+        return result
+
+    def postcmd(self, stop: bool, line: str) -> bool:
+        self._turn_finish()
+        return stop
+
+    def _turn_begin(self, line: str) -> None:
+        if self._turn_tee is not None:
+            # The previous turn never reached postcmd (Ctrl-C mid-command).
+            self._turn_finish()
+        REFUSAL_LOG.set_context(None, None)
+        if not TURN_LOG.enabled or not line.strip():
+            return
+        word = line.strip().split()[0]
+        if word in self.TESTLOG_SKIP:
+            return
+        session = self.session_manager.get_current_session()
+        pillar = session.active_pillar if session else None
+        TURN_LOG.begin(line.split("\n")[0][:500], str(pillar) if pillar else None)
+        self._turn_stdout = sys.stdout
+        self._turn_tee = Tee(sys.stdout)
+        sys.stdout = self._turn_tee
+
+    def _turn_finish(self) -> None:
+        tee, self._turn_tee = self._turn_tee, None
+        if tee is None:
+            return
+        sys.stdout = self._turn_stdout
+        self._turn_stdout = None
+        current = TURN_LOG.current()
+        keep = False
+        if current:
+            command, has_inputs = current
+            word = command.split()[0] if command.strip() else ""
+            keep = has_inputs or word in self.TESTLOG_ANALYST_COMMANDS
+        summary = TURN_LOG.end(tee.getvalue(), keep=keep)
+        if summary:
+            print(f"  {format_summary(summary)}")
+
+    def _precmd_paste(self, line: str) -> str:
         """Catch a multi-line paste before its lines run as commands."""
         if line == "EOF" or not line.strip():
             return line
@@ -5272,6 +5353,119 @@ class EventMillShell(cmd.Cmd):
         
         return "\n".join(parts)
     
+    def do_testlog(self, arg: str) -> None:
+        """Log each turn's model cost and timing, and the analyst's input and output.
+
+        Usage: testlog [on | off | status | export [subfolder]]
+
+        For evaluating test cases: one switch turns on two files in
+        <workspace>/logs/testlog/ (or EVENTMILL_TESTLOG_DIR):
+
+          costs.jsonl  one line per model call (timestamp, request_id, model,
+                       tier, tokens in and out, estimated cost, seconds), then
+                       one "turn" line with the turn's totals
+          turns.jsonl  one line per analyst turn: the command, what was pasted,
+                       and everything printed back
+
+        request_id joins the two files and is printed after each turn. Costs
+        are estimates at standard rates from the provider manifests; a model
+        with no price shows cost unknown. The log records only: judging
+        whether an answer was right is the tester's job.
+
+        EVENTMILL_TESTLOG=1 turns it on at start. On Cloud Run the workspace
+        is lost when the instance recycles: 'testlog export' copies both files
+        to the common bucket under testlogs/.
+        """
+        parts = arg.split()
+        action = parts[0].lower() if parts else "status"
+        if action == "on":
+            directory = TURN_LOG.enable()
+            costs, turns = TURN_LOG.paths()
+            print(f"  Test log on. Writing to {directory}")
+            print(f"    {costs.name}  model calls and turn totals")
+            print(f"    {turns.name}  your input and the shell's output, per turn")
+            print("  Pasted alerts are incident data: these files hold them in full.")
+            log_user_activity("testlog_on", {"directory": str(directory)})
+        elif action == "off":
+            TURN_LOG.disable()
+            print("  Test log off. Files kept.")
+            log_user_activity("testlog_off")
+        elif action == "status":
+            self._testlog_status()
+        elif action == "export":
+            self._testlog_export(parts[1] if len(parts) > 1 else None)
+        else:
+            print("  Usage: testlog [on | off | status | export [subfolder]]")
+
+    def _testlog_status(self) -> None:
+        costs, turns = TURN_LOG.paths()
+        print(f"  Test log: {'on' if TURN_LOG.enabled else 'off'}")
+        print(f"  Directory: {TURN_LOG.directory}")
+        refusals = summarize_refusals()
+        if refusals:
+            print(f"  Model refusals (always recorded): {refusals_path()}")
+            for label, count in refusals[:10]:
+                print(f"    {count:>4}  {label}")
+        totals = {"turns": 0, "calls": 0, "in": 0, "out": 0, "cost": 0.0, "unpriced": 0}
+        if costs.is_file():
+            with open(costs, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if row.get("kind") == "turn":
+                        totals["turns"] += 1
+                    elif row.get("kind") == "call":
+                        totals["calls"] += 1
+                        totals["in"] += int(row.get("input_tokens") or 0)
+                        totals["out"] += int(row.get("output_tokens") or 0)
+                        if row.get("cost_usd") is None:
+                            totals["unpriced"] += 1
+                        else:
+                            totals["cost"] += float(row["cost_usd"])
+        if not totals["turns"] and not totals["calls"]:
+            print("  Nothing logged yet.")
+            return
+        print(f"  Logged: {totals['turns']} turn(s), {totals['calls']} model call(s), "
+              f"{totals['in']:,} in / {totals['out']:,} out tokens, "
+              f"~${totals['cost']:.4f}"
+              + (f" ({totals['unpriced']} call(s) unpriced)" if totals["unpriced"] else ""))
+        print(f"  Files: {costs}")
+        print(f"         {turns}")
+
+    def _testlog_export(self, subfolder: str | None) -> None:
+        if not self.storage_resolver:
+            print("  Storage resolver not initialized; the files are local:")
+            for path in TURN_LOG.paths():
+                print(f"    {path}")
+            return
+        present = [
+            p for p in (*TURN_LOG.paths(), refusals_path()) if p.is_file()
+        ]
+        if not present:
+            print("  Nothing logged yet.")
+            return
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        folder = "testlogs" + (f"/{subfolder}" if subfolder else "")
+        session = self.session_manager.get_current_session()
+        pillar = (session.active_pillar if session else None) or "log_analysis"
+        for path in present:
+            filename = f"{stamp}-{path.name}"
+            try:
+                resolved = self.storage_resolver.upload(
+                    local_path=path,
+                    filename=filename,
+                    pillar=pillar,
+                    workspace_folder=folder,
+                    target="common",
+                )
+                print(f"  ✓ Uploaded: {resolved.uri}")
+                log_user_activity("testlog_export", {"destination": resolved.uri})
+            except Exception as e:
+                print(f"  ✗ Export of {path.name} failed: {e}")
+                logger.error("Test log export failed: %s", e)
+
     def do_llm_history(self, arg: str) -> None:
         """Show conversation history with the LLM.
 

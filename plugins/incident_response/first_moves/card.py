@@ -9,8 +9,10 @@ this module decides what the analyst sees. Rules it enforces:
   mark that target as protected. Approvals, permitted actions and budgets
   still apply.
 - The evidence origin the model claims is capped by what code parsed: a WAF or
-  sign-in alert cannot claim host-internal evidence unless the analyst pasted
-  back a check result.
+  sign-in alert cannot claim host-internal evidence unless the analyst says a
+  pasted check result came from the host.
+- A revoke names one credential, never a whole system. A block names one
+  external address the evidence identifies as the source.
 - Lower confidence leaves the containment state as it is: nothing new is
   contained and nothing already contained is released.
 - Keyword matches route; they are not proof. They contain only through the
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import copy
 import fnmatch
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -32,8 +35,25 @@ OPTIONAL_PACK_FILES = ("policy.json",)
 
 STAGES = ("knock", "foothold", "reach", "spread", "unclear")
 DECISIONS = ("contain_now", "check_first")
-ORIGINS = ("host_internal", "network_observed", "externally_influenced")
-ORIGIN_RANK = {"externally_influenced": 0, "network_observed": 1, "host_internal": 2}
+ORIGINS = (
+    "host_internal",
+    "network_observed",
+    "identity_confirmed",
+    "externally_influenced",
+)
+# identity_confirmed: the identity provider recorded a completed sign-in or admin
+# change. It can support a revoke of that account, never a host action.
+ORIGIN_RANK = {
+    "externally_influenced": 0,
+    "network_observed": 1,
+    "identity_confirmed": 1,
+    "host_internal": 2,
+}
+CHECK_SOURCES = {
+    "host": "host_internal",
+    "identity": "identity_confirmed",
+    "network": "network_observed",
+}
 TEMPO = ("consistent_with_automation", "not_consistent", "unknown")
 VERDICTS = ("intrusion", "attack_attempt", "not_hostile", "unclear")
 CONFIDENCE = ("high", "lower")
@@ -60,12 +80,18 @@ INTAKE_QUESTIONS = [
 ]
 
 HANDOFF_DEFAULT = (
-    "Run the check, then paste what you found with 'result'; the next card "
+    "Run the check, then paste what you found with 'result --from host' (or "
+    "identity, network: where the evidence came from); the next card "
     "builds on this one. Open a case in the SOC assistant with this card as context."
 )
 
-_RELEASE = re.compile(
-    r"\b(release|un-?isolate|restore|reconnect|lift|unblock|re-?enable)\b", re.I
+_RELEASE_ACTION = re.compile(
+    r"release|un-?_?isolate|restore|reconnect|lift|unblock|re-?_?enable", re.I
+)
+_RELEASE_REASON = re.compile(
+    r"^\W*(?:release|un-?isolate|reconnect|lift|unblock|re-?enable)\s+"
+    r"(?:it|this|the|host|isolation|containment)\b",
+    re.I,
 )
 _PERCENT = re.compile(r"\s*\(?\b\d{1,3}(?:\.\d+)?\s?%\)?")
 
@@ -126,6 +152,14 @@ def actions(pack: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return pack["tools"].get("actions", {})
 
 
+MAPPABLE_ORIGINS = ("host_internal", "network_observed", "externally_influenced")
+
+
+def alert_sources(pack: dict[str, Any]) -> list[dict[str, Any]]:
+    """The site's own log sources and the evidence type each one gives."""
+    return pack["tools"].get("alert_sources") or []
+
+
 def action_scope(action_id: str, action: dict[str, Any]) -> str:
     if action.get("scope"):
         return action["scope"]
@@ -179,8 +213,26 @@ def check_pack(pack: dict[str, Any]) -> list[str]:
                     f"action {action_id}: accepted_evidence {origin} is not one of "
                     f"{', '.join(ORIGINS)}"
                 )
+        if a.get("scope") == "account" and "identity_confirmed" not in a.get(
+            "accepted_evidence", []
+        ):
+            gaps.append(
+                f"action {action_id}: accepted_evidence lacks identity_confirmed, so "
+                "a completed sign-in in an identity alert can never justify it"
+            )
         if not a.get("stops"):
             gaps.append(f"action {action_id}: no 'stops'; say what it prevents")
+    for n, entry in enumerate(alert_sources(pack), 1):
+        if not isinstance(entry, dict) or not str(entry.get("match") or "").strip():
+            gaps.append(f"alert_sources entry {n}: no 'match' text")
+        elif entry.get("evidence") not in MAPPABLE_ORIGINS:
+            gaps.append(
+                f"alert_sources {entry['match']}: evidence must be one of "
+                f"{', '.join(MAPPABLE_ORIGINS)}; this mapping is ignored"
+            )
+    for value in pack["systems"].get("own_addresses", []):
+        if _network(value) is None:
+            gaps.append(f"own_addresses {value}: not an address range; ignored")
     for sid, s in systems.items():
         if not s.get("hostnames"):
             gaps.append(f"system {sid}: no hostnames, alerts cannot be matched to it")
@@ -195,6 +247,11 @@ def check_pack(pack: dict[str, Any]) -> list[str]:
             if link.get("system_id") not in systems:
                 gaps.append(
                     f"system {sid}: talks_to {link.get('system_id')} is not a known system"
+                )
+            elif link.get("credentials_on_host") and not link.get("credential"):
+                gaps.append(
+                    f"system {sid}: credential for {link['system_id']} has no "
+                    "'credential' name, so a card can only say find it first"
                 )
         if s.get("owner") and s["owner"] not in owners:
             gaps.append(f"system {sid}: owner {s['owner']} not in contacts")
@@ -265,6 +322,49 @@ def find_hosts(text: str, pack: dict[str, Any]) -> list[tuple[str, str]]:
     return found
 
 
+def _parse_ip(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        return ipaddress.ip_address(value.strip().strip("[]"))
+    except ValueError:
+        return None
+
+
+def _network(value: Any) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
+    try:
+        return ipaddress.ip_network(str(value), strict=False)
+    except ValueError:
+        return None
+
+
+def same_host(a: str, b: str) -> bool:
+    """Equal names in any case, or a short name and its full domain name."""
+    a, b = a.strip().lower().rstrip("."), b.strip().lower().rstrip(".")
+    if a == b:
+        return bool(a)
+    if _parse_ip(a) or _parse_ip(b) or ("." in a and "." in b):
+        return False
+    return a.split(".")[0] == b.split(".")[0] != ""
+
+
+def resolve_system(target: str, pack: dict[str, Any]) -> tuple[str | None, str | None]:
+    """(system_id, hostname) for a target however it is written."""
+    systems = systems_by_id(pack)
+    low = target.strip().lower()
+    for sid in systems:
+        if sid.lower() == low:
+            return sid, None
+    matches = [
+        (sid, host)
+        for sid, s in systems.items()
+        for host in s.get("hostnames", [])
+        if same_host(host, target)
+    ]
+    exact = [m for m in matches if m[1].lower() == low]
+    if exact:
+        return exact[0]
+    return matches[0] if len(matches) == 1 else (None, None)
+
+
 def match_rules(text: str, pack: dict[str, Any]) -> list[tuple[dict[str, Any], int]]:
     """Rules whose keywords appear in the text, best first.
 
@@ -298,7 +398,8 @@ _HOST_PROSE = re.compile(
     r"\b(?:to|on|at)\s+([A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]*[A-Za-z0-9])\b"
 )
 _ACCOUNT_FIELD = re.compile(
-    r"(?:account(?:_?name)?|user(?:_?name)?|DBUSERNAME|upn)[\"']?\s*[:=]\s*[\"']?([\w.@\\$-]{2,64})",
+    r"(?<![A-Za-z])(?:account(?:_?name)?|user(?:[_.]?name)?|user_?principal_?name|"
+    r"process_?user|actor|DBUSERNAME|upn)[\"']?\s*[:=]\s*[\"']?([\w.@\\$-]{2,64})",
     re.IGNORECASE,
 )
 _PROCESS_FIELD = re.compile(
@@ -311,49 +412,364 @@ _PROCESS_WORDS = re.compile(
 )
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _SOURCE_LINE = re.compile(
-    r"^\s*\"?(?:source|product|provider(?:name)?|service_?source|detection_?source|detected by)\"?\s*[:=]\s*\"?([^\"\n]+)",
-    re.IGNORECASE | re.MULTILINE,
+    r"^\s*\"?(?:source|product|provider(?:[_ ]?name)?|service_?source|detection_?source|detected by)\"?\s*[:=]\s*\"?([^\"\n]+)",
+    re.IGNORECASE,
 )
+SOURCE_KEYS = {
+    "source",
+    "product",
+    "productname",
+    "provider",
+    "providername",
+    "servicesource",
+    "detectionsource",
+    "detectedby",
+    "logsource",
+}
+HEADER_LINES = 12
 SOURCE_PATTERNS = (
     (
         "edr",
-        r"defender for endpoint|\bmde\b|crowdstrike|falcon|sentinelone|carbon black|sysmon|auditd|\bedr\b|elastic defend|cortex xdr",
+        r"defender for endpoint|mde|crowdstrike|falcon|sentinelone|carbon black|sysmon|auditd|edr|elastic defend|cortex xdr",
     ),
-    ("waf", r"\bwaf\b|\bf5\b|big-?ip|modsecurity|cloudflare|akamai|imperva|front door"),
+    ("host_monitor", r"falco|osquery|file integrity|syscheck"),
+    ("host_login", r"auth\.log|auth log|sshd|linux secure log"),
+    ("waf", r"waf|f5|big-?ip|modsecurity|cloudflare|akamai|imperva|front door"),
     (
         "identity",
-        r"entra|azure ad|okta|identity protection|sign-?ins?\b|\b4625\b|\b4771\b",
+        r"entra(?: id)?|azure ad|okta|identity protection|sign-?ins?|4625|4771|signinlogs",
     ),
     ("firewall", r"firewall|palo alto|fortigate|check ?point"),
-    ("ids", r"suricata|snort|zeek|\bids\b|\bips\b|network detection"),
-    ("email", r"defender for office|proofpoint|mimecast|phish"),
+    ("ids", r"suricata|snort|zeek|ids|ips|network detection|defender for identity"),
+    ("email", r"defender for office|proofpoint|mimecast|phish\w*"),
     ("web_log", r"access\.log|access log|iis log"),
+    ("cloud_audit", r"(?:aws)?cloudtrail|aws\.guardduty|guardduty|github[\w ]* audit log"),
 )
 SOURCE_ORIGIN = {
     "edr": "host_internal",
+    "host_monitor": "host_internal",
+    "host_login": "externally_influenced",
     "waf": "externally_influenced",
     "identity": "externally_influenced",
     "web_log": "externally_influenced",
     "email": "externally_influenced",
     "firewall": "network_observed",
     "ids": "network_observed",
+    "cloud_audit": "network_observed",
 }
-_HOST_SHAPE = re.compile(
-    r"parent ?process|created by|spawned|processcommandline|command ?line|initiating ?process|scheduled task|crontab|registry",
+HOST_TELEMETRY = ("edr", "host_monitor", "site_host")
+# Products that relay other sources: the label alone says nothing.
+_AGGREGATOR = re.compile(
+    r"splunk|sentinel|siem|qradar|defender xdr|microsoft 365 defender|chronicle|elastic security",
     re.IGNORECASE,
 )
-_REQUEST_SHAPE = re.compile(
-    r"\b(?:get|post|put|head|delete)\s+/|http/\d|user[- ]agent|\brange\b|query string|\buri\b|\burl\b|request",
+SOURCE_TABLES = {
+    "signinlogs": "identity",
+    "aadnoninteractiveusersigninlogs": "identity",
+    "aadserviceprincipalsigninlogs": "identity",
+    "aadmanagedidentitysigninlogs": "identity",
+    "identitylogonevents": "identity",
+    "auditlogs": "identity",
+    "awscloudtrail": "cloud_audit",
+    "deviceprocessevents": "edr",
+    "devicefileevents": "edr",
+    "devicelogonevents": "edr",
+    "deviceregistryevents": "edr",
+}
+_PRINCIPAL_KEYS = {
+    "userprincipalname",
+    "userid",
+    "username",
+    "user",
+    "account",
+    "accountname",
+    "actor",
+    "initiatedby",
+    "processuser",
+    "useridentityarn",
+    "newprincipal",
+    "serviceprincipalname",
+}
+_ARN = re.compile(r"arn:aws[\w-]*:(?:iam|sts)::\d*:[\w-]+/[\w+=,.@/-]+")
+_ACCESS_KEY = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{12,}\b")
+_SSHD_USER = re.compile(r"\bsshd\[\d+\]: Accepted \S+ for (\S+) from ")
+_SOURCE_IP_FIELD = re.compile(
+    r"(?<![A-Za-z])(?:src(?:[_ ]?(?:ip|addr))?|source[_ ]?(?:ip|address|ip ?address)|"
+    r"client[_ ]?ip|c-ip|actor_ip|remip|attacker_?ip|ip_?address|id\.orig_h|"
+    r"user host address)[\"']?\s*[:=]\s*[\"']?([0-9A-Fa-f.:]+)(?![\w./])",
+    re.IGNORECASE,
+)
+_SOURCE_IP_CALLER = re.compile(
+    r"awsApiCallAction\"?\s*:.{0,300}?ipAddressV4\"?\s*:\s*\"([\d.]+)\"", re.DOTALL
+)
+_SOURCE_IP_PROSE = re.compile(r"\bfrom ((?:\d{1,3}\.){3}\d{1,3})(?![\d/]|\.\d)")
+_OUTBOUND = re.compile(r"download|fetch|pull|retriev|outbound|load|curl|wget", re.I)
+_USUAL = re.compile(r"baseline|usual|normal|expected", re.I)
+_NOT_EXTERNAL = [
+    ipaddress.ip_network(n)
+    for n in (
+        "0.0.0.0/8",
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "224.0.0.0/3",
+        "::/127",
+        "fc00::/7",
+        "fe80::/10",
+        "ff00::/8",
+    )
+]
+# A short reply saying the check never happened.
+_NOT_RUN = re.compile(
+    r"could\s?n[o']?t|cannot|can't|unable to|not run|did\s?n[o']t run|timed? ?out|"
+    r"no access|access denied|permission denied",
     re.IGNORECASE,
 )
 
 
-def _classify_source(text: str) -> str | None:
-    low = text.lower()
-    for kind, pattern in SOURCE_PATTERNS:
-        if re.search(pattern, low):
-            return kind
+def _json_alert(text: str) -> Any:
+    stripped = text.strip()
+    if not stripped.startswith(("{", "[")):
+        return None
+    try:
+        return json.loads(stripped)
+    except (json.JSONDecodeError, RecursionError):
+        return None
+
+
+def _dicts(obj: Any, depth: int = 0) -> list[dict[str, Any]]:
+    """Every object in a parsed alert, outermost first."""
+    if depth > 12:
+        return []
+    out = [obj] if isinstance(obj, dict) else []
+    children = obj.values() if isinstance(obj, dict) else obj
+    if isinstance(children, str) or not hasattr(children, "__iter__"):
+        return out
+    for child in children:
+        if isinstance(child, (dict, list)):
+            out += _dicts(child, depth + 1)
+    return out
+
+
+def _key(name: Any) -> str:
+    return re.sub(r"[\s_.-]", "", str(name)).lower()
+
+
+def _classify_source(text: str) -> list[str]:
+    """Source kinds named in a label, whole words only."""
+    return [
+        kind
+        for kind, pattern in SOURCE_PATTERNS
+        if re.search(rf"(?<!\w)(?:{pattern})(?!\w)", text, re.IGNORECASE)
+    ]
+
+
+def _source_labels(text: str, obj: Any) -> list[str]:
+    """Source labels from top-level fields, or from the opening lines."""
+    if obj is not None:
+        top = obj[0] if isinstance(obj, list) and obj else obj
+        if not isinstance(top, dict):
+            return []
+        layers = [top] + [
+            top[k]
+            for k in ("alert", "properties", "result", "_source")
+            if isinstance(top.get(k), dict)
+        ]
+        found = [
+            v
+            for layer in layers
+            for k, v in layer.items()
+            if _key(k) in SOURCE_KEYS and isinstance(v, str)
+        ]
+        if "syscheck" in top and "agent" in top:
+            found.insert(0, "syscheck")
+        elif top.get("source") == "syscall" and "rule" in top and "output" in top:
+            found = ["falco"]
+    else:
+        lines = [ln for ln in text.splitlines() if ln.strip()][:HEADER_LINES]
+        found = [m.group(1) for m in map(_SOURCE_LINE.match, lines) if m]
+    labels = [f.strip()[:80] for f in found if f.strip()]
+    return [f for f in labels if not _IPV4.match(f)]
+
+
+def _site_source(label: str, pack: dict[str, Any]) -> str | None:
+    for entry in alert_sources(pack):
+        if not isinstance(entry, dict):
+            continue
+        match = str(entry.get("match") or "").strip()
+        if (
+            match
+            and entry.get("evidence") in MAPPABLE_ORIGINS
+            and re.search(rf"(?<!\w){re.escape(match)}(?!\w)", label, re.IGNORECASE)
+        ):
+            return entry["evidence"]
     return None
+
+
+def _weakest(kinds: list[str]) -> str:
+    return min(kinds, key=lambda k: ORIGIN_RANK[SOURCE_ORIGIN[k]])
+
+
+def read_source(text: str, pack: dict[str, Any], obj: Any) -> dict[str, Any]:
+    """Which product raised the alert, from structured or leading fields only."""
+    labels = _source_labels(text, obj)
+    direct, relays, unknown = [], [], []
+    for label in labels:
+        site = _site_source(label, pack)
+        kinds = _classify_source(label)
+        if site:
+            kind = "site_host" if site == "host_internal" else "site_mapped"
+            direct.append((label, kind, site))
+        elif kinds:
+            kind = _weakest(kinds)
+            direct.append((label, kind, SOURCE_ORIGIN[kind]))
+        elif _AGGREGATOR.search(label):
+            relays.append(label)
+        else:
+            unknown.append(label)
+    out = {
+        "source_kind": "unknown",
+        "source_label": labels[0] if labels else None,
+        "source_inferred": False,
+        "source_note": None,
+        "origin_hint": None,
+    }
+    named = [label for label in labels if label not in relays]
+    if len({origin for _, _, origin in direct}) > 1:
+        out["source_note"] = "source labels conflict; read as unknown"
+    elif direct and named[0] == direct[0][0]:
+        label, kind, origin = direct[0]
+        out.update(source_kind=kind, source_label=label, origin_hint=origin)
+    elif unknown:
+        out["source_label"] = unknown[0]
+        out["source_note"] = (
+            f"source '{unknown[0]}' is not recognised, so its evidence counts as "
+            "network-observed at most; map it under alert_sources in tools.json"
+        )
+    else:
+        tables = [
+            SOURCE_TABLES[_key(v)]
+            for d in _dicts(obj)
+            for k, v in d.items()
+            if _key(k) == "table" and isinstance(v, str) and _key(v) in SOURCE_TABLES
+        ]
+        # A title can only lower what the evidence may show.
+        kinds = tables or [
+            k
+            for k in _classify_source(alert_summary(text))
+            if SOURCE_ORIGIN[k] != "host_internal"
+        ]
+        if kinds:
+            kind = _weakest(kinds)
+            out.update(
+                source_kind=kind,
+                source_inferred=True,
+                origin_hint=SOURCE_ORIGIN[kind],
+            )
+        else:
+            out["source_note"] = (
+                "no source label the code can read, so the evidence counts as "
+                "network-observed at most"
+            )
+    if out["source_kind"] == "host_login":
+        for line in text.splitlines():
+            first = re.search(r"\bsshd\[\d+\]: ", line)
+            if first and _SSHD_USER.match(line, first.start()):
+                out["origin_hint"] = "host_internal"
+                break
+    return out
+
+
+def _account_forms(name: str) -> set[str]:
+    """An account as written, and without its domain, tenant or ARN path."""
+    low = name.strip().lower()
+    forms = {low, low.split("\\")[-1]}
+    if low.startswith("arn:"):
+        parts = low.split(":")[-1].split("/")
+        forms.update(parts[1:])
+    forms |= {f.split("@")[0] for f in list(forms)}
+    return {f for f in forms if f}
+
+
+def _same_account(a: str, b: str) -> bool:
+    a, b = a.strip().lower(), b.strip().lower()
+    if a == b:
+        return True
+    if "@" in a and "@" in b:
+        return False
+    return bool(_account_forms(a) & _account_forms(b))
+
+
+def _principals(d: dict[str, Any]) -> list[str]:
+    out = [
+        v for k, v in d.items() if _key(k) in _PRINCIPAL_KEYS and isinstance(v, str)
+    ]
+    if str(d.get("Type", d.get("type", ""))).lower() in ("account", "user"):
+        out += [v for k, v in d.items() if _key(k) == "name" and isinstance(v, str)]
+    for k, v in d.items():
+        if _key(k) in ("application", "serviceprincipal") and isinstance(v, dict):
+            out += [x for n, x in v.items() if _key(n) == "displayname"]
+    return [p for p in out if isinstance(p, str) and 1 < len(p.strip()) <= 200]
+
+
+def _confirmed_accounts(obj: Any) -> list[str]:
+    """Accounts whose sign-in or admin change a result field records as done."""
+    out: list[str] = []
+    top = obj if isinstance(obj, dict) else {}
+    for d in _dicts(obj):
+        fields = {_key(k): v for k, v in d.items()}
+        table = SOURCE_TABLES.get(_key(fields.get("table", "")))
+        if table not in (None, "identity"):
+            continue
+        status, outcome = fields.get("status"), fields.get("outcome")
+        done = (
+            (str(fields.get("resulttype", "")) == "0")
+            or (table and str(fields.get("result", "")).lower() == "success")
+            or (isinstance(status, dict) and status.get("errorCode") == 0)
+            or (
+                isinstance(outcome, dict)
+                and str(outcome.get("result", "")).lower() == "success"
+            )
+        )
+        if done:
+            out += _principals(d) or _principals(top)
+    return _uniq(out)
+
+
+def find_accounts(text: str, obj: Any) -> list[str]:
+    out = [p for d in _dicts(obj) for p in _principals(d)]
+    if obj is None:
+        out += _ACCOUNT_FIELD.findall(text)
+    out += _ARN.findall(text) + _ACCESS_KEY.findall(text) + _SSHD_USER.findall(text)
+    return _uniq([a for a in out if not a.strip().isdigit()], 16)
+
+
+def find_source_ips(text: str) -> list[str]:
+    """Addresses the evidence identifies as where the activity came from."""
+    labelled = _SOURCE_IP_FIELD.findall(text) + _SOURCE_IP_CALLER.findall(text)
+    ips = [str(ip) for ip in map(_parse_ip, labelled) if ip]
+    if not ips:
+        for m in _SOURCE_IP_PROSE.finditer(text):
+            line = text[max(0, m.start() - 200) : m.start()].split("\n")[-1]
+            if (
+                not _OUTBOUND.search(line[-60:])
+                and not _USUAL.search(line)
+                and _parse_ip(m.group(1))
+            ):
+                ips.append(m.group(1))
+    return _uniq(ips, 24)
+
+
+def is_external(ip: str, pack: dict[str, Any]) -> bool:
+    address = _parse_ip(ip)
+    own = [_network(v) for v in pack["systems"].get("own_addresses", [])]
+    return address is not None and not any(
+        n is not None and n.version == address.version and address in n
+        for n in _NOT_EXTERNAL + own
+    )
 
 
 def _uniq(items: list[str], limit: int = 8) -> list[str]:
@@ -397,14 +813,13 @@ def protected_entries(pack: dict[str, Any]) -> list[dict[str, Any]]:
 
 def parse_alert(text: str, pack: dict[str, Any]) -> dict[str, Any]:
     """Facts code can read from the alert without a model."""
-    labelled = _SOURCE_LINE.findall(text)
-    source_label = labelled[0].strip()[:80] if labelled else None
-    kind = _classify_source(" ".join(labelled)) if labelled else None
-    inferred = False
-    if kind is None:
-        kind = _classify_source(text)
-    if kind is None and _HOST_SHAPE.search(text) and not _REQUEST_SHAPE.search(text):
-        kind, inferred = "edr", True
+    obj = _json_alert(text)
+    source = read_source(text, pack, obj)
+    confirmed = (
+        _confirmed_accounts(obj) if source["source_kind"] == "identity" else []
+    )
+    if confirmed:
+        source["origin_hint"] = "identity_confirmed"
     hosts = [h for _, h in find_hosts(text, pack)]
     field_host = host_from_text(text)
     if field_host:
@@ -425,14 +840,12 @@ def parse_alert(text: str, pack: dict[str, Any]) -> dict[str, Any]:
                 )
                 break
     return {
-        "source_kind": kind or "unknown",
-        "source_label": source_label,
-        "source_inferred": inferred,
-        "origin_hint": SOURCE_ORIGIN.get(kind) if kind else None,
+        **source,
         "hosts": _uniq(hosts),
-        "accounts": _uniq(_ACCOUNT_FIELD.findall(text)),
+        "accounts": find_accounts(text, obj),
+        "confirmed_accounts": confirmed,
         "processes": _uniq(processes),
-        "src_ips": _uniq(_IPV4.findall(text)),
+        "src_ips": find_source_ips(text),
         "protected_hits": hits,
     }
 
@@ -459,10 +872,7 @@ def alert_summary(text: str) -> str:
     """A one-line title: a JSON alert's name field, else the first telling line."""
     stripped = text.strip()
     if stripped.startswith("{"):
-        try:
-            obj = json.loads(stripped)
-        except json.JSONDecodeError:
-            obj = None
+        obj = _json_alert(stripped)
         if isinstance(obj, dict):
             for key in _TITLE_KEYS:
                 if isinstance(obj.get(key), str) and obj[key].strip():
@@ -590,22 +1000,36 @@ def _check_from_rule(
     label = rule.get("action_id") or "the rule's action"
     if pack and rule.get("action_id") in actions(pack):
         label = actions(pack)[rule["action_id"]].get("label", label)
+    alert_class = rule.get("alert_class", "the rule")
+    if fc.get("purpose") == "clear":
+        positive = (
+            "Threshold met: this looks explained. Tell the incident lead and leave "
+            "containment as it is"
+        )
+        negative = (
+            f"Threshold not met: treat it as real ({alert_class}); "
+            f"{label.lower()}, then investigate"
+        )
+    else:
+        positive = (
+            f"Threshold met: treat it as real ({alert_class}); "
+            f"{label.lower()}, then investigate"
+        )
+        negative = (
+            "Threshold not met: leave containment as it is and watch for the next "
+            "alert from this source"
+        )
     return {
         "question": fc.get("question", ""),
+        "purpose": fc.get("purpose"),
         "tool_id": fc.get("tool_id"),
         "query": query,
         "fields_used": list(fc.get("fields_used", [])),
         "threshold": fc.get("threshold", ""),
         "time_box_minutes": fc.get("time_box_minutes", 2),
         "source_tag": rule.get("source_tag", "untested"),
-        "if_positive": (
-            f"Threshold met: {rule.get('alert_class', 'the rule')} is confirmed on "
-            f"the host; {label.lower()}, then investigate"
-        ),
-        "if_negative": (
-            "Threshold not met: leave containment as it is and watch for the next "
-            "alert from this source"
-        ),
+        "if_positive": positive,
+        "if_negative": negative,
     }
 
 
@@ -619,7 +1043,7 @@ def _credential_targets(
             out.append(
                 {
                     "action_id": "revoke_account",
-                    "target": link["system_id"],
+                    "target": link.get("credential") or link["system_id"],
                     "why": f"Credentials for {link['system_id']} are readable on {sid}: {link.get('via', '')}",
                 }
             )
@@ -681,6 +1105,8 @@ def parse_card(text: str | None) -> tuple[dict[str, Any] | None, str | None]:
         obj = json.loads(body[start : end + 1])
     except json.JSONDecodeError as exc:
         return None, f"reply is not valid JSON ({exc.msg})"
+    except RecursionError:
+        return None, "reply JSON is nested too deeply"
     if not isinstance(obj, dict):
         return None, "reply JSON is not an object"
     return obj, None
@@ -691,12 +1117,107 @@ def parse_card(text: str | None) -> tuple[dict[str, Any] | None, str | None]:
 # ---------------------------------------------------------------------------
 
 
+def reply_problem(card: dict[str, Any]) -> str | None:
+    """Why a parsed reply cannot be used as a card, or None."""
+    raw = card.get("assessment")
+    if not isinstance(raw, dict):
+        return "the assessment object is missing"
+    if raw.get("verdict") not in VERDICTS:
+        return f"assessment.verdict must be one of {', '.join(VERDICTS)}"
+    return None
+
+
+def _text(value: Any) -> str | None:
+    """A model value as short text; objects, lists and flags are not text."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    return str(value).strip() or None
+
+
+def _text_fields(raw: Any, keys: tuple[str, ...]) -> dict[str, Any]:
+    out = {}
+    for key in keys:
+        value = _text(raw.get(key))
+        if value is not None:
+            out[key] = value
+    return out
+
+
+def _objects(value: Any) -> list[dict[str, Any]]:
+    value = [value] if isinstance(value, dict) else value
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+def shape_reply(raw: dict[str, Any], alert_text: str) -> dict[str, Any]:
+    """The model's reply with only the fields and types a card may hold."""
+    card: dict[str, Any] = {
+        key: _text(raw.get(key))
+        for key in (
+            "alert_summary",
+            "stage",
+            "matched_rule",
+            "signal_origin",
+            "system_id",
+            "host",
+            "look_elsewhere",
+            "handoff",
+        )
+    }
+    card["alert_summary"] = card["alert_summary"] or alert_summary(alert_text)
+    card["assessment"] = raw.get("assessment")
+    decision = raw.get("decision")
+    card["decision"] = (
+        _text_fields(decision, ("value", "reason"))
+        if isinstance(decision, dict)
+        else {"value": _text(decision), "reason": ""}
+    )
+    check = raw.get("fastest_check")
+    if isinstance(check, str) and check.strip():
+        check = {"question": check}
+    if isinstance(check, dict) and check:
+        card["fastest_check"] = _text_fields(
+            check,
+            (
+                "question",
+                "tool_id",
+                "query",
+                "threshold",
+                "time_box_minutes",
+                "source_tag",
+                "if_positive",
+                "if_negative",
+            ),
+        )
+        fields = check.get("fields_used")
+        card["fastest_check"]["fields_used"] = [
+            f for f in (fields if isinstance(fields, list) else []) if _text(f)
+        ]
+    else:
+        card["fastest_check"] = None
+    card["containment"] = [
+        _text_fields(i, ("action_id", "target", "why", "duration"))
+        for i in _objects(raw.get("containment"))
+    ]
+    card["next_moves"] = [
+        _text_fields(m, ("target_system", "how", "time_range", "source_tag"))
+        for m in _objects(raw.get("next_moves"))
+    ]
+    tempo = raw.get("tempo") if isinstance(raw.get("tempo"), dict) else {}
+    card["tempo"] = _text_fields(tempo, ("assessment", "check", "family_hint"))
+    tells = tempo.get("tells")
+    tells = [tells] if isinstance(tells, str) else tells
+    card["tempo"]["tells"] = [
+        t for t in map(_text, tells if isinstance(tells, list) else []) if t
+    ]
+    return card
+
+
 def _clean_list(value: Any, limit: int) -> tuple[list[str], bool]:
     """Bounded list of short strings, with any percentage figures removed."""
     if isinstance(value, str):
         value = [value]
     out, stripped = [], False
-    for item in value or []:
+    for item in value if isinstance(value, list) else []:
         if not isinstance(item, str):
             continue
         cleaned = _PERCENT.sub("", item).strip()
@@ -730,7 +1251,8 @@ def _normalise_assessment(card: dict[str, Any], notes: list[str]) -> dict[str, A
         "confidence": confidence,
         "observations": observations,
         "uncertainty": uncertainty,
-        "evidence_origin": raw.get("evidence_origin") or card.get("signal_origin"),
+        "evidence_origin": _text(raw.get("evidence_origin"))
+        or card.get("signal_origin"),
     }
 
 
@@ -739,18 +1261,132 @@ def _matches_name(pattern: str, names: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(n.lower(), pattern) for n in names if n)
 
 
+def prior_step(prior_card: dict[str, Any]) -> int:
+    branch = prior_card.get("branch")
+    try:
+        return max(1, int(branch["step"]))
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return 1
+
+
+_CREDENTIAL_WORDS = re.compile(
+    r"\b(?:aws|iam|the|a|an|for|of|on|in|account|user|role|key|access|ssh|api|"
+    r"session|sessions|token|credential|credentials|service|principal)\b",
+    re.IGNORECASE,
+)
+
+
+def _named_in(name: str, text: str) -> bool:
+    return bool(
+        re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-]|\.\w)", text, re.IGNORECASE)
+    )
+
+
+def find_credential(
+    target: str,
+    why: str,
+    text: str,
+    accounts: list[str],
+    pack: dict[str, Any],
+) -> tuple[str | None, str | None]:
+    """(credential, system_id) a revoke target stands for.
+
+    The credential is one key, role, session or account: named by the target and
+    present in the evidence, named by the reason and identified as an account in
+    the evidence, or listed in systems.json for a system in the evidence.
+    """
+    systems = systems_by_id(pack)
+    text = text.replace("\\\\", "\\")
+    bare = " ".join(_CREDENTIAL_WORDS.sub(" ", target).split()).strip(" '\"()")
+    forms = [target.strip()] + ([bare] if bare else [])
+    system = None
+    for form in forms:
+        sid, host = resolve_system(form, pack)
+        if sid:
+            system = system or sid
+            names = systems[sid].get("hostnames", []) if host is None else [host]
+            for name in names:
+                if any(_same_account(name, a) for a in accounts):
+                    return name, sid
+        elif (
+            len(form) >= 3
+            and bare
+            and not form.isdigit()
+            and not _parse_ip(form)
+            and _named_in(form, text)
+        ):
+            return form, None
+    in_evidence = {sid for sid, _ in find_hosts(text, pack)}
+    links = [
+        (link["credential"], link.get("system_id"))
+        for sid in systems
+        if sid in in_evidence
+        for link in systems[sid].get("talks_to", [])
+        if link.get("credentials_on_host") and link.get("credential")
+    ]
+    for name, sid in links:
+        if any(_same_account(name, form) for form in forms):
+            return name, sid
+    if system is None:
+        return None, None
+    said = [
+        a
+        for a in accounts
+        if any(len(f) >= 3 and _named_in(f, why) for f in _account_forms(a))
+    ]
+    short = sorted({min(_account_forms(a), key=len) for a in said})
+    if len(short) == 1:
+        return next((a for a in said if a.lower() == short[0]), short[0]), system
+    linked = sorted({name for name, sid in links if sid == system})
+    return (linked[0] if len(linked) == 1 else None), system
+
+
+def _credential_check(
+    system: str, accounts: list[str], pack: dict[str, Any], old: Any
+) -> dict[str, Any]:
+    owner = systems_by_id(pack).get(system, {}).get("owner") or "the system owner"
+    named = ", ".join(accounts[:4])
+    query = f"Audit log of {system}: who acted in the alert window, and with which key"
+    if named:
+        query += f"\nThe alert names: {named}"
+    out = {
+        "question": (
+            f"Which key, role, session or account for {system} did the attacker use "
+            "or read?"
+        ),
+        "tool_id": None,
+        "query": query,
+        "fields_used": [],
+        "threshold": "one name you can revoke",
+        "time_box_minutes": 3,
+        "source_tag": "code-derived",
+        "if_positive": "Revoke that one credential, not the whole system",
+        "if_negative": f"Ask {owner} which credentials were in reach, and rotate those",
+    }
+    if isinstance(old, dict) and old.get("question"):
+        out["then"] = old["question"]
+    return out
+
+
 def validate_card(
     card: dict[str, Any],
     alert_text: str,
     pack: dict[str, Any],
     *,
     check_result: str | None = None,
+    check_result_from: str | None = None,
     contained: list[str] | None = None,
     prior_card: dict[str, Any] | None = None,
     facts: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Return the card the analyst may see, and what was changed and why."""
-    card = copy.deepcopy(card)
+    is_fallback = (card.get("_source") or {}).get("mode") == "fallback"
+    if is_fallback:
+        card = copy.deepcopy(card)
+    else:
+        source = card.get("_source")
+        card = shape_reply(card, alert_text)
+        card["_source"] = source if isinstance(source, dict) else {"mode": "llm"}
     notes: list[str] = []
     systems = systems_by_id(pack)
     rules = rules_by_id(pack)
@@ -762,7 +1398,6 @@ def validate_card(
     facts = facts or parse_alert(alert_text, pack)
     evidence_text = alert_text + ("\n" + check_result if check_result else "")
     contained = [c for c in (contained or []) if isinstance(c, str) and c.strip()]
-    is_fallback = (card.get("_source") or {}).get("mode") == "fallback"
     card["facts"] = facts
 
     if card.get("stage") not in STAGES:
@@ -800,24 +1435,43 @@ def validate_card(
         _normalise_assessment(card, notes) if not is_fallback else card["assessment"]
     )
     claimed = assessment.get("evidence_origin")
-    if claimed not in ORIGINS:
+    if claimed not in ORIGINS or claimed == "identity_confirmed":
         claimed = "externally_influenced"
+    hint = facts.get("origin_hint")
+    ceiling = hint or "network_observed"
+    if (
+        rule
+        and rule.get("signal_origin") in ORIGIN_RANK
+        and hint != "identity_confirmed"
+        and ORIGIN_RANK[rule["signal_origin"]] < ORIGIN_RANK[ceiling]
+    ):
+        ceiling = rule["signal_origin"]
     if check_result:
-        ceiling = ORIGIN_RANK["host_internal"]
-    else:
-        hint = facts.get("origin_hint")
-        ceiling = ORIGIN_RANK[hint] if hint else ORIGIN_RANK["network_observed"]
-        if rule and rule.get("signal_origin") in ORIGIN_RANK:
-            ceiling = min(ceiling, ORIGIN_RANK[rule["signal_origin"]])
-    origin = claimed
-    if ORIGIN_RANK[claimed] > ceiling:
-        origin = next(o for o, r in ORIGIN_RANK.items() if r == ceiling)
-        notes.append(
-            f"evidence origin lowered from {claimed} to {origin}: the alert source "
-            f"is {facts['source_kind']}, which an outsider can influence"
-            if facts.get("origin_hint") != "host_internal"
-            else f"evidence origin lowered from {claimed} to {origin} by rule {rid}"
+        shown = CHECK_SOURCES.get(check_result_from or "")
+        short = len(check_result.strip()) <= 200
+        if short and _NOT_RUN.search(check_result):
+            notes.append("the check did not run, so it adds no evidence")
+        elif shown is None:
+            notes.append(
+                "the check result adds no evidence type: if it came from the host's "
+                "own logs, send it again with result --from host"
+            )
+        elif ORIGIN_RANK[shown] > ORIGIN_RANK[ceiling]:
+            ceiling = shown
+    if ceiling == "identity_confirmed":
+        origin = ceiling
+    elif ORIGIN_RANK[claimed] > ORIGIN_RANK[ceiling]:
+        origin = ceiling
+        why_low = (
+            "the alert source is not recognised"
+            if facts["source_kind"] == "unknown"
+            else f"that is the most a {facts['source_kind']} alert or its rule can show"
         )
+        notes.append(f"evidence origin lowered from {claimed} to {origin}: {why_low}")
+    else:
+        origin = claimed
+    if hint == "identity_confirmed" and origin == "externally_influenced":
+        origin = hint
     assessment["evidence_origin"] = origin
     card["signal_origin"] = origin
     card["assessment"] = assessment
@@ -857,38 +1511,38 @@ def validate_card(
     card["fastest_check"] = fc
 
     # Containment. Each item must pass the capability gates.
-    alert_hosts = {sid, card.get("host")} - {None}
-    for f_sid, f_host in found:
-        alert_hosts.update((f_sid, f_host))
-    alert_hosts.update(facts["hosts"])
+    evidence_accounts = list(facts["accounts"])
+    confirmed_accounts = list(facts["confirmed_accounts"])
+    evidence_hosts = [h for _, h in found] + list(facts["hosts"])
+    source_ips = set(facts["src_ips"])
     if check_result:
-        alert_hosts.update(parse_alert(check_result, pack)["hosts"])
-    for s_id in list(alert_hosts):
-        if s_id in systems:
-            alert_hosts.update(systems[s_id].get("hostnames", []))
-    alert_ips = set(_IPV4.findall(evidence_text))
+        more = parse_alert(check_result, pack)
+        evidence_hosts += more["hosts"]
+        evidence_accounts += more["accounts"]
+        source_ips.update(more["src_ips"])
+    if card.get("host") and _named_in(card["host"], evidence_text):
+        evidence_hosts.append(card["host"])
     protections = protected_entries(pack)
     alert_processes = [p.lower() for p in facts["processes"]]
 
-    contained_names: set[str] = set()
+    contained_hosts: list[str] = []
     for c in contained:
-        contained_names.add(c)
-        for s_id, s in systems.items():
-            if c == s_id or c in s.get("hostnames", []):
-                contained_names.update([s_id, *s.get("hostnames", [])])
+        c_sid, c_host = resolve_system(c, pack)
+        if c_sid and not c_host:
+            contained_hosts += systems[c_sid].get("hostnames", []) or [c_sid]
+        else:
+            contained_hosts.append(c_host or c)
+
+    def _in(host: str, hosts: list[str]) -> bool:
+        return any(same_host(host, h) for h in hosts)
 
     kept: list[dict[str, Any]] = []
     withheld: list[dict[str, Any]] = []
     blocked: list[dict[str, Any]] = []
     escalate: list[str] = []
+    unnamed: list[str] = []
 
-    def _names_for(target: str) -> list[str]:
-        if target in systems:
-            return [target, *systems[target].get("hostnames", [])]
-        return [target]
-
-    def _protection(aid: str, target: str) -> dict[str, Any] | None:
-        names = _names_for(target)
+    def _protection(aid: str, names: list[str]) -> dict[str, Any] | None:
         for entry in protections:
             if "*" not in entry["blocks"] and aid not in entry["blocks"]:
                 continue
@@ -906,7 +1560,7 @@ def validate_card(
         if not isinstance(target, str) or not target:
             notes.append(f"{aid}: no target given; not recommended")
             return
-        if _RELEASE.search(str(aid)) or _RELEASE.search(why):
+        if _RELEASE_ACTION.search(str(aid)) or _RELEASE_REASON.search(why):
             notes.append(
                 f"{aid} on {target} reads as a release; First Moves never recommends "
                 "releasing containment"
@@ -915,19 +1569,75 @@ def validate_card(
         if aid not in acts:
             notes.append(f"action '{aid}' is {NOT_IN_PREP}; not recommended")
             return
-        if target in contained_names:
-            notes.append(f"{target} is already contained; keep it as it is")
-            return
         act = acts[aid]
         scope = action_scope(aid, act)
-        is_ip = bool(_IPV4.fullmatch(target))
-        if scope in ("host", "application") and target not in alert_hosts:
-            escalate.append(f"{aid} on {target} (not the host in the alert)")
+        system_target: str | None = None
+        nameless = False
+        if scope == "account":
+            named, system_target = find_credential(
+                target, why, evidence_text, evidence_accounts, pack
+            )
+            if named is None and system_target is None:
+                notes.append(
+                    f"{aid} on {target}: no such account or credential in the alert"
+                )
+                return
+            nameless = named is None
+            target = named or system_target
+            names = (
+                [target, *systems[target].get("hostnames", [])]
+                if nameless
+                else [target, *_account_forms(target)]
+                + ([system_target] if system_target else [])
+            )
+            if system_target and not nameless:
+                item["system"] = system_target
+            if any(_same_account(target, c) for c in contained):
+                notes.append(f"{target} is already contained; keep it as it is")
+                return
+        elif aid == "block_source_ip" or (scope == "edge" and _parse_ip(target)):
+            address = _parse_ip(target)
+            if address is None:
+                notes.append(f"{aid} on {target}: a block needs one source address")
+                return
+            target = str(address)
+            if target not in source_ips:
+                notes.append(
+                    f"{aid} on {target}: not identified as the source"
+                    + ("" if _named_in(target, evidence_text) else ", not in the alert")
+                )
+                return
+            if not is_external(target, pack):
+                notes.append(f"{aid} on {target}: not an external address")
+                return
+            names = [target]
+            system_target = sid
+        else:
+            system_target, host = resolve_system(target, pack)
+            hosts = [host] if host else []
+            if system_target and not host:
+                hosts = systems[system_target].get("hostnames", [])
+                if len(hosts) > 1:
+                    hosts = [h for h in hosts if _in(h, evidence_hosts)]
+                    if len(hosts) > 1:
+                        escalate.append(f"{aid} on {target} (several hosts: name one)")
+                        return
+            host = hosts[0] if hosts else target
+            if scope in ("host", "application") and not _in(host, evidence_hosts):
+                escalate.append(f"{aid} on {target} (not the host in the alert)")
+                return
+            if _in(host, contained_hosts):
+                notes.append(f"{target} is already contained; keep it as it is")
+                return
+            names = [target, target.split(".")[0], host]
+            if system_target:
+                names.append(system_target)
+                single = len(systems[system_target].get("hostnames", [])) <= 1
+                target = system_target if single else host
+        item["target"] = target
+        if any((k["action_id"], k["target"]) == (aid, target) for k in kept):
             return
-        if is_ip and target not in alert_ips:
-            notes.append(f"{aid} on {target}: that address is not in the alert")
-            return
-        hit = _protection(aid, target)
+        hit = _protection(aid, names)
         if hit:
             blocked.append(
                 {
@@ -944,22 +1654,43 @@ def validate_card(
         if not floor:
             verdicts = act.get("accepted_verdicts") or ["intrusion"]
             evidence = act.get("accepted_evidence") or ["host_internal"]
+            if origin == "identity_confirmed":
+                fits = scope not in ("host", "application") and (
+                    origin in evidence or "externally_influenced" in evidence
+                )
+                if fits and scope == "account" and not nameless:
+                    fits = any(_same_account(target, a) for a in confirmed_accounts) or (
+                        check_result_from == "identity"
+                        and _named_in(target, check_result or "")
+                    )
+            else:
+                fits = origin in evidence
             missing = []
             if not high or assessment["verdict"] not in verdicts:
                 missing.append(
                     "a high-confidence assessment of "
                     + " or ".join(v.replace("_", " ") for v in verdicts)
                 )
-            if origin not in evidence:
+            if not fits:
                 missing.append(
                     " or ".join(e.replace("_", "-") for e in evidence)
                     + f" evidence (this card rests on {origin.replace('_', '-')} evidence)"
+                )
+            if nameless:
+                item["credential_unknown"] = True
+                if not missing:
+                    unnamed.append(target)
+                missing.append(
+                    f"the one key, role, session or account to revoke: {target} is a "
+                    "whole system, so find the credential first"
                 )
             if missing:
                 withheld.append(dict(item, needs="needs " + " and ".join(missing)))
                 return
             item["capability_basis"] = act.get("criteria", "")
-        system_target = target if target in systems else (sid if is_ip else None)
+        elif nameless:
+            withheld.append(dict(item, needs="needs a named credential: find it first"))
+            return
         if system_target is None:
             if unknown_policy == "hold_for_lead":
                 escalate.append(
@@ -976,7 +1707,7 @@ def validate_card(
                 )
                 return
             item["note"] = (
-                f"target '{target}' is {NOT_IN_PREP}: contained because it is not "
+                f"target '{target}' is {NOT_IN_PREP}: allowed because it is not "
                 "marked protected; confirm the owner as you act"
             )
             notes.append(f"containment target '{target}' is {NOT_IN_PREP}")
@@ -1009,7 +1740,7 @@ def validate_card(
         )
     floor_applies = floor_rule is not None and (
         floor_policy == "any_match"
-        or (floor_policy == "host_telemetry" and facts["source_kind"] == "edr")
+        or (floor_policy == "host_telemetry" and facts["source_kind"] in HOST_TELEMETRY)
     )
     target_default = sid or card.get("host")
     if floor_applies and target_default:
@@ -1052,19 +1783,26 @@ def validate_card(
 
     max_actions = int(budget.get("max_containment_actions_per_card", 3))
     if budget.get("never_isolate_whole_peer_group", True):
-        groups: dict[str, list[str]] = {}
+        groups: dict[str, list[tuple[str, str]]] = {}
         for s in systems.values():
             if s.get("peer_group"):
-                groups.setdefault(s["peer_group"], []).append(s["system_id"])
+                groups.setdefault(s["peer_group"], []).extend(
+                    (s["system_id"], h)
+                    for h in s.get("hostnames") or [s["system_id"]]
+                )
         for group, members in groups.items():
             isolated = [
                 i
                 for i in kept
                 if i.get("action_id") == "edr_isolate_host"
-                and i.get("target") in members
+                and any(i.get("target") in m for m in members)
             ]
-            if len(members) > 1 and len(isolated) >= len(members):
-                for extra in isolated[1:]:
+            covered = {
+                h for sid_, h in members for i in isolated if i["target"] in (sid_, h)
+            } | {h for _, h in members if _in(h, contained_hosts)}
+            if isolated and len(members) > 1 and len(covered) >= len(members):
+                spare = isolated[1:] if len(isolated) == len(members) else isolated[-1:]
+                for extra in spare:
                     kept.remove(extra)
                     escalate.append(
                         f"isolate {extra.get('target')} (whole {group} group)"
@@ -1076,6 +1814,12 @@ def validate_card(
         )
     if escalate:
         notes.append("held for the incident lead: " + "; ".join(escalate))
+    if unnamed and not any(
+        action_scope(i["action_id"], acts[i["action_id"]]) == "account" for i in kept
+    ):
+        fc = _credential_check(unnamed[0], evidence_accounts, pack, fc)
+        fc["execution_status"] = "rendered_not_executed"
+        card["fastest_check"] = fc
     card["containment"] = kept
     card["withheld"] = withheld
     card["blocked_by_pack"] = blocked
@@ -1124,19 +1868,18 @@ def validate_card(
     step = 1
     prior_summary = None
     if isinstance(prior_card, dict):
-        try:
-            step = int((prior_card.get("branch") or {}).get("step") or 1) + 1
-        except (TypeError, ValueError):
-            step = 2
+        step = prior_step(prior_card) + 1
+        prior_decision = prior_card.get("decision")
         prior_summary = (
             f"{prior_card.get('alert_summary', '')} -> "
-            f"{(prior_card.get('decision') or {}).get('value', '?')}"
+            f"{prior_decision.get('value', '?') if isinstance(prior_decision, dict) else '?'}"
         )[:200]
     card["branch"] = {
         "step": step,
         "prior_summary": prior_summary,
         "check_result_summary": _first_lines(check_result) if check_result else None,
         "check_result_label": ANALYST_REPORTED if check_result else None,
+        "check_result_from": check_result_from if check_result else None,
     }
 
     # Next moves.
@@ -1159,6 +1902,7 @@ def validate_card(
         involved = (
             {sid}
             | {i.get("target") for i in kept}
+            | {i.get("system") for i in kept}
             | {m.get("target_system") for m in moves}
         )
         elsewhere = [
@@ -1210,10 +1954,16 @@ def banner_for(card: dict[str, Any]) -> str:
         return "CONTAIN, THEN INVESTIGATE"
     if change == "edge_block":
         return "CHECK NEXT + EDGE BLOCK"
+    if (card.get("_source") or {}).get("mode") == "fallback":
+        return "NO ASSESSMENT, ESCALATE"
     return "CHECK NEXT, CONTAINMENT UNCHANGED"
 
 
-def _target_names(target: str, systems: dict[str, dict[str, Any]]) -> str:
+def _target_names(
+    target: str, systems: dict[str, dict[str, Any]], owner: str | None = None
+) -> str:
+    if owner:
+        return f"{target} ({owner})"
     names = systems.get(target, {}).get("hostnames")
     return ", ".join(names) if names else str(target)
 
@@ -1240,10 +1990,20 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     )
     out.append(bar)
     src = card.get("_source", {})
+    refusal = src.get("refusal")
+    if refusal:
+        why = f"reason: {refusal.get('reason') or 'not given'}"
+        if not refusal.get("explained"):
+            why += ", not explained by the provider"
+        out.append(f" MODEL REFUSED: {refusal.get('model') or 'the model'} ({why})")
+        out.append("   This says nothing about whether the alert is real. Work the card below,")
+        out.append("   or choose another provider with 'use' and send the alert again.")
     if src.get("mode") == "fallback":
         out.append(
             f" [pack rules only, no model: keyword routing, not proof. {src.get('reason', '')}]"
         )
+        if not card.get("containment"):
+            out.append(f" No model judged this alert. CALL {lead_txt}, and run the check below.")
     branch = card.get("branch") or {}
     if branch.get("step", 1) > 1:
         out.append(f" Branch {branch['step']}, after your check ({ANALYST_REPORTED}):")
@@ -1264,6 +2024,8 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         f" Source: {f'{label} ({source})' if label else source}   "
         f"Evidence: {evidence}   Route: {rule}"
     )
+    if facts.get("source_note"):
+        out.append(f" ! {facts['source_note']}")
     if card.get("needs_input"):
         out.append(" ! System not in prep. Answer these next (paste with 'result'):")
         for q in card.get("needs_input", []):
@@ -1272,7 +2034,9 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     a = card.get("assessment") or {}
     out.append("")
     out.append(
-        f"1. INTRUSION?  {str(a.get('verdict', 'unclear')).replace('_', ' ')}, "
+        "1. INTRUSION?  no assessment"
+        if src.get("mode") == "fallback"
+        else f"1. INTRUSION?  {str(a.get('verdict', 'unclear')).replace('_', ' ')}, "
         f"{str(a.get('confidence', 'lower')).upper()} confidence"
     )
     for o in a.get("observations", []):
@@ -1318,7 +2082,10 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         for k in ("tool_note", "field_note"):
             if fc.get(k):
                 out.append(f"   ! {fc[k]}")
-        out.append("   Then paste what you found with: result")
+        if fc.get("then"):
+            out.append(f"   After that: {fc['then']}")
+        out.append("   Then paste what you found with: result --from host")
+        out.append("   (or --from identity, --from network: where the evidence came from)")
 
     out.append("")
     out.append("3. CONTAIN NOW" if card.get("containment") else "3. CONTAINMENT")
@@ -1329,7 +2096,7 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         target = item.get("target")
         duration = f" for {item['duration']}" if item.get("duration") else ""
         out.append(
-            f"   - {act.get('label', item.get('action_id'))}: {_target_names(target, systems)}{duration}"
+            f"   - {act.get('label', item.get('action_id'))}: {_target_names(target, systems, item.get('system'))}{duration}"
         )
         if item.get("why"):
             out.append(f"     Why: {item['why']}")
@@ -1361,12 +2128,19 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             f"{_target_names(b['target'], systems)}. {b.get('reason', '')}{call}"
         )
     if card.get("withheld"):
-        out.append("   If the check is positive:")
+        out.append(
+            "   If the check does not clear it:"
+            if (fc or {}).get("purpose") == "clear"
+            else "   If the check is positive:"
+        )
         for w in card["withheld"]:
             act = acts.get(w.get("action_id"), {})
-            out.append(
-                f"   - {act.get('label', w.get('action_id'))}: {_target_names(w.get('target'), systems)}"
+            shown = (
+                f"a credential for {w.get('target')}, not yet known"
+                if w.get("credential_unknown")
+                else _target_names(w.get("target"), systems, w.get("system"))
             )
+            out.append(f"   - {act.get('label', w.get('action_id'))}: {shown}")
             out.append(f"     Not now: {w.get('needs', '')}")
     for e in card.get("escalate_to_incident_lead", []):
         out.append(f"   - HELD for incident lead ({lead_txt}): {e}")

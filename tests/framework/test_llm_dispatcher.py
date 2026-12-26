@@ -565,6 +565,16 @@ class TestServedModelIsRecorded:
         assert result.model_used == "flash"
         assert result.model_version == "gemini-3.8-flash-001"
 
+    @pytest.mark.parametrize("reason", ("MAX_TOKENS", "CONTINUATION"))
+    def test_an_unfinished_reply_is_marked_truncated(self, reason):
+        """An SDK too old to follow a Gemini 4 segment returns CONTINUATION."""
+        client = GeminiClient(model_id="pro")
+        client._connected = True
+        client._genai_client = _FakeGenaiClient(
+            _FakeSDKResponse(reason, _FakeUsage())
+        )
+        assert client.query_text("p").truncated is True
+
     def test_a_provider_that_reports_nothing_leaves_it_none(self):
         client = GeminiClient(model_id="flash")
         client._connected = True
@@ -607,6 +617,19 @@ class TestGenerationControls:
     def test_bulk_work_can_request_low_thinking(self):
         cfg = self._cfg(QueryHints(tier="light", thinking_level="low"))
         assert cfg.thinking_config.thinking_level == "LOW"
+
+    @pytest.mark.parametrize("hints", (None, QueryHints()))
+    def test_the_manifest_level_is_sent_when_a_call_names_none(self, hints):
+        """Gemini Helium's own default is "high"; the framework budgets medium."""
+        level = GeminiClient(tier="light")._default_level()
+        cfg = _build_config("sys", 4096, hints, level)
+        assert cfg.thinking_config.thinking_level == "MEDIUM"
+
+    def test_the_default_never_outranks_a_named_level(self):
+        cfg = _build_config("sys", 4096, QueryHints(thinking_level="low"), "medium")
+        assert cfg.thinking_config.thinking_level == "LOW"
+        cfg = _build_config("sys", 4096, QueryHints(needs_reasoning=True), "medium")
+        assert cfg.thinking_config.thinking_level == "HIGH"
 
     def test_media_resolution_is_applied(self):
         cfg = self._cfg(QueryHints(media_resolution="low"))
@@ -756,9 +779,11 @@ class TestPdfContextGuard:
         assert "gcp_gemini" in r.error, "must point at the provider that can"
         assert "split" in r.error.lower(), "must offer splitting as the other way"
 
-    def test_daybreak_inherits_openai_pdf_limits(self, dispatcher):
+    def test_openai_cyber_inherits_openai_pdf_limits(self, dispatcher):
         """A provider id is not a vendor, but each reads its OWN manifest."""
-        r = self._check_on(dispatcher, "openai_daybreak_blue", 150)
+        from framework.llm.providers import pdf_handling
+        pages = pdf_handling("openai")["max_pages"] + 1
+        r = self._check_on(dispatcher, "openai_cyber", pages)
         assert r is not None and not r.ok
         assert r.fallback_reason == "pdf_exceeds_provider_page_limit"
 

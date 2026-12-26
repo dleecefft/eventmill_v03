@@ -247,14 +247,12 @@ add_secret_version \
     "eventmill-openai-api" \
     "OpenAI API key — leave unset unless you are using OpenAI"
 
-# A separate credential from the one above, and a separate entitlement: it
-# reaches the Daybreak model rather than the general gpt-5.6 tiers.
-# openai_daybreak_blue reads it. The name's
-# "anthropic" substring is a storage label from how the secret was first
-# created — the value is an OpenAI key, mounted to OPENAI_DAYBREAK_API_KEY.
+# A separate OpenAI key, and it MUST come from an API project where an
+# organisation owner has enabled Daybreak. openai_cyber reads it and it is
+# mounted to OPENAI_CYBER_API_KEY. Same models as the standard OpenAI key.
 add_secret_version \
-    "eventmill-anthropic-daybreak" \
-    "OpenAI Daybreak API key — leave unset unless you have Daybreak access"
+    "eventmill-openai-cyber" \
+    "OpenAI key from a DAYBREAK-ENABLED project — leave unset unless you have Daybreak access"
 
 # A separate Anthropic key, and it MUST be created inside an approved Cyber
 # Verification Program workspace. A standard-workspace key does not carry the
@@ -312,7 +310,7 @@ echo "  gcloud secrets versions list eventmill-gemini-flash-api --project=${PROJ
 echo "  gcloud secrets versions list eventmill-gemini-pro-api   --project=${PROJECT_ID}"
 echo "  gcloud secrets versions list eventmill-anthropic-api    --project=${PROJECT_ID}"
 echo "  gcloud secrets versions list eventmill-openai-api       --project=${PROJECT_ID}"
-echo "  gcloud secrets versions list eventmill-anthropic-daybreak --project=${PROJECT_ID}"
+echo "  gcloud secrets versions list eventmill-openai-cyber     --project=${PROJECT_ID}"
 echo "  gcloud secrets versions list eventmill-anthropic-cyber  --project=${PROJECT_ID}"
 echo "  gcloud secrets versions list eventmill-ttyd-user        --project=${PROJECT_ID}"
 echo ""

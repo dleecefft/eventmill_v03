@@ -30,22 +30,22 @@ from framework.llm.providers import (
 
 ALL_PROVIDERS = ("gcp_gemini", "anthropic", "openai")
 
-# One vendor under several provider ids. This reaches a different model on a
+# One vendor under several provider ids. This reaches the same models on a
 # different key from "openai", so it binds and is attributed independently,
 # but it is the same lab — which is why vendor is a separate field from
 # provider_id and why nothing may infer one from the other.
-DAYBREAK_PROVIDERS = ("openai_daybreak_blue",)
+OPENAI_CYBER_PROVIDERS = ("openai_cyber",)
 
 # The same Anthropic models on a second workspace key. Same lab as "anthropic",
 # so it is counted as a provider and not as an independent vendor.
 CYBER_PROVIDERS = ("anthropic_cyber",)
 
-EVERY_PROVIDER = ALL_PROVIDERS + DAYBREAK_PROVIDERS + CYBER_PROVIDERS
+EVERY_PROVIDER = ALL_PROVIDERS + OPENAI_CYBER_PROVIDERS + CYBER_PROVIDERS
 
 # What each provider's manifest is expected to declare. Wired to the models the
 # operator chose, so a silent manifest edit fails here rather than at a vendor.
 EXPECTED_TIERS = {
-    "gcp_gemini": {"light": "gemini-3.8-flash", "heavy": "gemini-3.1-pro-preview"},
+    "gcp_gemini": {"light": "gemini-helium", "heavy": "gemini-4-carbon"},
     "anthropic": {"light": "claude-sonnet-5-5", "heavy": "claude-opus-5-5"},
     "openai": {"light": "gpt-5.6-terra", "heavy": "gpt-5.6-sol"},
     "anthropic_cyber": {"light": "claude-sonnet-5-5", "heavy": "claude-opus-5-5"},
@@ -71,7 +71,7 @@ def clean_llm_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "EVENTMILL_MODEL_LIGHT", "EVENTMILL_MODEL_HEAVY",
         "EVENTMILL_MAX_OUTPUT_LIGHT", "EVENTMILL_MAX_OUTPUT_HEAVY",
         "GEMINI_API_KEY", "GEMINI_FLASH_API_KEY", "GEMINI_PRO_API_KEY",
-        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_DAYBREAK_API_KEY",
+        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_CYBER_API_KEY",
         "ANTHROPIC_CYBER_API_KEY",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -171,7 +171,7 @@ class TestModelOverridesAreProviderQualified:
         assert load_tier_specs("anthropic")["heavy"].model_id == "claude-fable-5-1"
         assert load_tier_specs("openai")["heavy"].model_id == "gpt-5.6-sol"
         assert load_tier_specs("gcp_gemini")["heavy"].model_id == (
-            "gemini-3.1-pro-preview"
+            "gemini-4-carbon"
         )
 
     def test_output_cap_override_is_qualified_the_same_way(

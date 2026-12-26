@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from framework.llm.providers import OutputLimits, output_limits
+from framework.llm.providers import OutputLimits, output_limits, refusal_advice
 from framework.logging.structured import log_llm_interaction
 from framework.plugins.protocol import ArtifactRef, QueryHints
 
@@ -268,6 +268,55 @@ _MAX_KEY_FINDINGS: int = 50
 _MAX_RELEVANT_TECHNIQUES: int = 200
 
 
+class _ModelRefused(Exception):
+    """The provider declined this content, so the run stops.
+
+    Raised past the fallbacks on purpose: they send the same report again in
+    another form, which is right for a failed call and wrong for a refusal.
+    """
+
+    def __init__(self, response: Any, what: str, finished: int = 0):
+        super().__init__(what)
+        self.response = response
+        self.what = what
+        self.finished = finished
+
+
+def _raise_if_refused(response: Any, what: str, finished: int = 0) -> None:
+    if getattr(response, "error_kind", None) == "content_filtered":
+        raise _ModelRefused(response, what, finished)
+
+
+def _refusal_result(exc: _ModelRefused, kept: str) -> ToolResult:
+    """The failure an operator sees when a provider refuses the report."""
+    response = exc.response
+    refusal = getattr(response, "refusal", None)
+    provider = getattr(response, "provider_id", None)
+    model = getattr(response, "model_used", None) or "The model"
+    reason = getattr(refusal, "reason", None)
+    return ToolResult(
+        ok=False,
+        error_code="LLM_QUERY_FAILED",
+        message=(
+            f"{model} refused {exc.what} (reason: {reason or 'not given'}). "
+            f"Stopped there: the report was not sent again as text or to "
+            f"another model. {kept} A refusal says nothing about the report."
+        ),
+        details={
+            "refusal": {
+                "model": getattr(response, "model_used", None),
+                "provider_id": provider,
+                "what": exc.what,
+                "stage": getattr(refusal, "stage", None),
+                "reason": reason,
+                "explained": bool(getattr(refusal, "explained", False)),
+                "message": getattr(refusal, "message", None),
+                "advice": refusal_advice(provider or "", refusal),
+            }
+        },
+    )
+
+
 class ThreatReportAnalyzer:
     """Analyze threat intelligence reports from common bucket.
 
@@ -420,6 +469,13 @@ class ThreatReportAnalyzer:
                     error_code="INPUT_VALIDATION_FAILED",
                     message=f"Unknown action: {action}",
                 )
+        except _ModelRefused as e:
+            return _refusal_result(
+                e,
+                f"No summary was written; {e.finished} section summary(ies) "
+                f"finished before it."
+                if e.finished else "No summary was written.",
+            )
         except Exception as e:
             return ToolResult(
                 ok=False,
@@ -655,6 +711,7 @@ class ThreatReportAnalyzer:
                         ),
                     )
                     self._note_model(native_response)
+                    _raise_if_refused(native_response, "the PDF")
                     if native_response.ok and native_response.text:
                         native_summary = native_response.text.strip()
                         native_techniques = self._extract_techniques(native_summary)
@@ -718,6 +775,8 @@ class ThreatReportAnalyzer:
                             native_response.transport_path,
                             native_response.fallback_reason,
                         )
+                except _ModelRefused:
+                    raise
                 except Exception as e:
                     _log.error(
                         "Native PDF path exception — "
@@ -1683,6 +1742,7 @@ class ThreatReportAnalyzer:
                     error=str(response.error) if not response.ok else None,
                 )
                 self._note_model(response)
+                _raise_if_refused(response, page_info, chunk.index)
                 if response.ok:
                     truncated = bool(response.truncated)
                     text = (response.text or "").strip()
@@ -1709,6 +1769,8 @@ class ThreatReportAnalyzer:
                             "raw extracted text will stand in for it, labelled",
                             chunk.index, page_info,
                         )
+            except _ModelRefused:
+                raise
             except Exception as e:
                 _log.warning("Chunk summarization failed (chunk %d): %s", chunk.index, e)
         if status in ("empty", "failed"):
@@ -1775,6 +1837,9 @@ class ThreatReportAnalyzer:
                     error=str(response.error) if not response.ok else None,
                 )
                 self._note_model(response)
+                _raise_if_refused(
+                    response, "the final synthesis", len(chunk_summaries),
+                )
                 if response.ok:
                     if response.truncated:
                         self._note_truncation(
@@ -1792,6 +1857,8 @@ class ThreatReportAnalyzer:
                         "Synthesis returned no text despite ok=True — falling "
                         "back to the labelled concatenation"
                     )
+            except _ModelRefused:
+                raise
             except Exception as e:
                 _log.warning("Synthesis pass failed: %s", e)
         # The concatenation is a worse product than a synthesised report: it is

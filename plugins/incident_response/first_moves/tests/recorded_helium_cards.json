@@ -1,0 +1,1586 @@
+{
+ "_about": "Gemini Helium cards from the live run of 2026-12-22 on examples/ai_attacks, turned back into model replies. The validator had already trimmed them: next moves, checks and lists are as it left them.",
+ "cards": {
+  "01_firewall_admin_login.txt": {
+   "alert_summary": "Super-admin login (netadmin), config backup, and SSL VPN tunnel (svc-ldapsync) on fw-edge-01 from 203.0.113.61 within 3 minutes at 01:42",
+   "stage": "reach",
+   "matched_rule": "R3_credentials_readable_by_contained_host",
+   "system_id": "edge_firewall",
+   "host": "fw-edge-01",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "12 seconds from admin login to system config backup",
+     "Under 3 minutes from config backup to SSL VPN tunnel using stored service account svc-ldapsync"
+    ],
+    "check": "Check fw-edge-01 for any other admin logins, config changes, or new local/VPN accounts created in the same window",
+    "family_hint": null
+   },
+   "look_elsewhere": "Check domain_controllers authentication logs for svc-ldapsync or netadmin activity originating from 10.20.250.14",
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "netadmin (super_admin) logged in over HTTPS from 203.0.113.61 at 01:42:07",
+     "System configuration backup executed by netadmin from 203.0.113.61 just 12 seconds later (01:42:19)",
+     "Service account svc-ldapsync opened an SSL VPN tunnel (10.20.250.14) from the same IP 203.0.113.61 at 01:44:52",
+     "Sequence strongly indicates config/credential theft followed immediately by VPN pivot into the internal network"
+    ],
+    "uncertainty": [
+     "No AD or FortiGate log tool in pack to confirm whether svc-ldapsync touched domain_controllers yet",
+     "Verify with change register and network_team whether netadmin activity from 203.0.113.61 was authorised maintenance"
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Host-side firewall logs show a super_admin login, config backup, and service-account SSL VPN tunnel from the same external IP within three minutes. Block the source IP and revoke both accounts without disrupting fw-edge-01."
+   },
+   "fastest_check": {
+    "question": "Has the VPN tunnel IP 10.20.250.14 or source 203.0.113.61 connected to any monitored internal host?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceNetworkEvents | where RemoteIP in ('10.20.250.14', '203.0.113.61') | where Timestamp > ago(2h) | project Timestamp, DeviceName, RemoteIP, RemotePort, InitiatingProcessFileName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "RemoteIP",
+     "RemotePort",
+     "InitiatingProcessFileName"
+    ],
+    "threshold": "any row = internal host contacted from the attacker VPN tunnel; escalate those hosts",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Treat contacted hosts as potentially accessed and check for lateral movement or persistence.",
+    "if_negative": "Still proceed with containment; attacker may have targeted hosts without Defender XDR (e.g., domain_controllers)."
+   },
+   "containment": [
+    {
+     "action_id": "block_source_ip",
+     "target": "203.0.113.61",
+     "why": "Cuts off the external source used for both super_admin HTTPS login and svc-ldapsync SSL VPN without taking down fw-edge-01"
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "svc-ldapsync",
+     "why": "Service account used to establish an unauthorised SSL VPN tunnel from 203.0.113.61"
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "netadmin",
+     "why": "Super-admin account used to log in and back up the firewall configuration from 203.0.113.61"
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "domain_controllers",
+     "how": "Abuse svc-ldapsync LDAP credentials stored on fw-edge-01 or pivot over the 10.20.250.14 SSL VPN tunnel",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "02_directory_replication.json": {
+   "alert_summary": "Suspected DCSync: svc-ldapsync sent 1 replication request to dc-01 from non-domain-joined VPN host VPN-10-20-250-14 (10.20.250.14).",
+   "stage": "reach",
+   "matched_rule": null,
+   "system_id": "domain_controllers",
+   "host": "dc-01",
+   "tempo": {
+    "assessment": "unknown",
+    "tells": [
+     "Single replication request at 01:58:33Z with 0 prior requests in 30 days"
+    ],
+    "check": "Check VPN session start time and any other AD queries from 10.20.250.14 in the 30 minutes before the alert",
+    "family_hint": null
+   },
+   "look_elsewhere": "Check m365_tenant and aws_prod for sign-ins or token use from the same VPN user or source IP.",
+   "signal_origin": "network_observed",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "lower",
+    "observations": [
+     "svc-ldapsync sent a directory replication request (T1003.006) to dc-01",
+     "Source computer VPN-10-20-250-14 is not domain joined",
+     "Zero replication requests from svc-ldapsync in the last 30 days",
+     "dc-01 is a protected crown-jewel domain controller"
+    ],
+    "uncertainty": [
+     "Alert does not show whether the replication request succeeded or returned password hashes",
+     "No pack rule matches DCSync/directory replication directly",
+     "No Active Directory or VPN log tool is in the pack to verify who authenticated on VPN-10-20-250-14"
+    ],
+    "evidence_origin": "network_observed"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "A first-ever replication request from a non-domain-joined VPN host to dc-01 is a strong DCSync indicator; revoke svc-ldapsync now while escalating dc-01 to the incident lead, since dc-* is protected."
+   },
+   "fastest_check": {
+    "question": "Did the replication request succeed, and are there other hosts connecting to 10.20.250.14 or dc-01?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceNetworkEvents | where RemoteIP == '10.20.250.14' or DeviceName =~ 'dc-01' | where Timestamp > ago(24h) | project Timestamp, DeviceName, RemoteIP, RemotePort, InitiatingProcessFileName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "RemoteIP",
+     "RemotePort",
+     "InitiatingProcessFileName"
+    ],
+    "threshold": "Any confirmed replication response or additional internal connections from 10.20.250.14 confirms active credential access",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Confirm DCSync scope with incident lead; rotate KRBTGT and affected service accounts after scoping",
+    "if_negative": "Still verify in AD/Defender for Identity logs whether the request succeeded and who holds the VPN session"
+   },
+   "containment": [
+    {
+     "action_id": "revoke_account",
+     "target": "svc-ldapsync",
+     "why": "Stop further replication or LDAP use by svc-ldapsync; not in the protected account list (check edge_firewall dependency with network_team)"
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "edge_firewall",
+     "how": "Check whether svc-ldapsync is the stored LDAP service account on fw-edge-01 and inspect VPN logs for 10.20.250.14",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "domain_controllers",
+     "how": "Escalate to incident_lead (dc-* containment is restricted) to review dc-01/dc-02 replication events",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "03_backup_server_credentials.json": {
+   "alert_summary": "Encoded PowerShell via WinRM on backup-01 under CORP\\svc-ldapsync decrypted 9 Veeam database credentials (detect-only).",
+   "stage": "reach",
+   "matched_rule": "R3_credentials_readable_by_contained_host",
+   "system_id": "backup_server",
+   "host": "backup-01",
+   "tempo": {
+    "assessment": "unknown",
+    "tells": [
+     "Single encoded PowerShell execution event at 02:21:40Z; no rhythm data in alert."
+    ],
+    "check": "Check DeviceNetworkEvents on backup-01 for inbound WinRM (5985/5986) or outbound connections in the last 30 minutes."
+   },
+   "look_elsewhere": "Check hypervisors (vCenter) and domain_controllers logs for unexpected logins using Veeam-stored service credentials since 02:21Z.",
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "Host-internal EDR event shows wsmprovhost.exe spawning encoded powershell.exe on backup-01.",
+     "ScriptContentSummary indicates reading Veeam SqlDatabaseName, querying dbo.Credentials, and calling ProtectedData Unprotect on 9 rows.",
+     "PatternDispositionDescription states detect-only; the command was not blocked."
+    ],
+    "uncertainty": [
+     "Whether this was an authorised backup recovery test (none verified; check change register).",
+     "Which exact 9 credentials were decrypted from dbo.Credentials and whether they were already used.",
+     "Which source host initiated the WinRM session to backup-01."
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Host-internal evidence shows active credential extraction on a crown-jewel backup server, and the process was not prevented. Isolate backup-01 and revoke CORP\\svc-ldapsync now; stolen Veeam credentials outlive host isolation."
+   },
+   "fastest_check": {
+    "question": "What other commands did CORP\\svc-ldapsync or wsmprovhost.exe run on backup-01 in the last 30 minutes?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceProcessEvents | where DeviceName =~ 'backup-01' and Timestamp > ago(30m) and (AccountName has 'svc-ldapsync' or InitiatingProcessFileName =~ 'wsmprovhost.exe') | project Timestamp, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessAccountName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "AccountName",
+     "FileName",
+     "ProcessCommandLine",
+     "InitiatingProcessFileName",
+     "InitiatingProcessAccountName"
+    ],
+    "threshold": "any additional recon, exfil, or persistence commands = confirmed active operator; no other commands = scope may be limited to credential dump (still rotate credentials)",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Treat as active lateral movement/exfil; hunt for the same AccountName or source across other hosts and notify incident lead immediately.",
+    "if_negative": "Keep backup-01 isolated and proceed with rotating all 9 Veeam credentials (especially vCenter and domain credentials)."
+   },
+   "containment": [
+    {
+     "action_id": "edr_isolate_host",
+     "target": "backup-01",
+     "why": "Stop further attacker commands or credential exfiltration from the compromised backup server while keeping memory."
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "CORP\\svc-ldapsync",
+     "why": "Compromised account used to run remote WinRM credential extraction on backup-01 (not a protected account)."
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "hypervisors",
+     "how": "vCenter credential stored in the Veeam backup database (esx-01, esx-02 are do_not_disrupt; rotate/revoke credential only).",
+     "time_range": "minutes",
+     "source_tag": "repo-claim"
+    },
+    {
+     "target_system": "domain_controllers",
+     "how": "Domain credential stored in the Veeam backup database (dc-01, dc-02 are protected; escalate to incident lead).",
+     "time_range": "minutes",
+     "source_tag": "repo-claim"
+    }
+   ],
+   "handoff": null
+  },
+  "04_iis_worker_process.json": {
+   "alert_summary": "w3wp.exe on dealer-iis-01 spawned cmd.exe for recon, read web.config connectionString/machineKey, and dropped hdr.aspx.",
+   "stage": "foothold",
+   "matched_rule": "R1_web_runtime_shell",
+   "system_id": "dealer_portal",
+   "host": "dealer-iis-01",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "Three distinct actions (recon, web.config secret search, web shell drop) occurred within 37 seconds at 04:07Z"
+    ],
+    "check": "Query DeviceProcessEvents on dealer-iis-01 for w3wp.exe child processes in the last 30m to count distinct commands.",
+    "family_hint": null
+   },
+   "look_elsewhere": "Check subscriber_db audit logs for any unexpected queries from dealer-iis-01 or other hosts using the dealer portal account.",
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "w3wp.exe spawned cmd.exe running whoami, hostname and ver as IIS APPPOOL\\DealerPortal",
+     "w3wp.exe read web.config searching for machineKey and connectionString",
+     "w3wp.exe created hdr.aspx inside C:\\inetpub\\dealerportal\\content\\img\\"
+    ],
+    "uncertainty": [
+     "Whether the Oracle connectionString in web.config was already exfiltrated and used",
+     "Whether the initial request exploited an authorised test (unverified until change register check)"
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Host-internal EDR evidence shows active web-runtime shell execution, credential access in web.config, and web shell persistence on an internet-facing server."
+   },
+   "fastest_check": {
+    "question": "Did the dealer portal's Oracle account access subscriber_db from an unusual host in the last 30 minutes?",
+    "tool_id": "oracle_audit",
+    "query": "SELECT EVENT_TIMESTAMP, DBUSERNAME, USERHOST, ACTION_NAME, OBJECT_NAME FROM UNIFIED_AUDIT_TRAIL WHERE DBUSERNAME = '<dealer_portal db account>' AND EVENT_TIMESTAMP > SYSTIMESTAMP - INTERVAL '30' MINUTE",
+    "fields_used": [
+     "EVENT_TIMESTAMP",
+     "DBUSERNAME",
+     "USERHOST",
+     "ACTION_NAME",
+     "OBJECT_NAME"
+    ],
+    "threshold": "any row from a host other than dealer-iis-01 = data access confirmed; regulatory clock starts",
+    "time_box_minutes": 3,
+    "source_tag": "repo-claim",
+    "if_positive": "Crown-jewel PII access is confirmed; escalate to incident_lead and keep the DB account revoked.",
+    "if_negative": "No external DB use seen yet, but still revoke the exposed credential because web.config was read."
+   },
+   "containment": [
+    {
+     "action_id": "edr_isolate_host",
+     "target": "dealer_portal",
+     "why": "Stop active web shell execution and prevent further commands or lateral movement from dealer-iis-01."
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "subscriber_db",
+     "why": "Isolating the host does not stop the Oracle connectionString credentials already read from web.config."
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "subscriber_db",
+     "how": "Use the Oracle 1521 connectionString read from web.config to access subscriber PII",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "domain_controllers",
+     "how": "Pivot from domain-joined dealer-iis-01 using the dropped hdr.aspx web shell",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "05_viewstate_failures.txt": {
+   "alert_summary": "Burst of 38 ASP.NET ViewState integrity failures from 11 client IPs on dealer-iis-01 (/Login.aspx), 2.5 days after CHG-20418 rotated machineKey.",
+   "stage": "knock",
+   "matched_rule": null,
+   "system_id": "dealer_portal",
+   "host": "dealer-iis-01",
+   "tempo": {
+    "assessment": "unknown",
+    "tells": [
+     "38 failures across 11 client IPs in 5 minutes is either distributed probing or normal clients with stale ViewState"
+    ],
+    "check": "Compare the 11 client IPs and timestamps in Splunk to see if requests are evenly spaced from a single campaign or normal user traffic."
+   },
+   "look_elsewhere": "Check oracle_audit on subscriber_db for unusual USERHOST or ACTION_NAME entries from the dealer portal DB account in the last 30 minutes.",
+   "signal_origin": "externally_influenced",
+   "assessment": {
+    "verdict": "unclear",
+    "confidence": "lower",
+    "observations": [
+     "38 ViewState verification failures (EventCode 1316/4009) in 5 minutes vs 2 in the prior 30 days",
+     "Failures came from 11 distinct client addresses hitting /Login.aspx",
+     "Change CHG-20418 rotated machineKey on dealer portal on 2026-12-14 09:30 UTC",
+     "No host-internal evidence of w3wp.exe spawning a child process or executing attacker code"
+    ],
+    "uncertainty": [
+     "Stale browser sessions after CHG-20418 can cause ViewState MAC failures across multiple clients",
+     "Attackers probing for ViewState deserialization with a wrong key produce the same 4009 event",
+     "Pack has no Windows/IIS web-log tool to inspect full request payloads or user agents"
+    ],
+    "evidence_origin": "externally_influenced"
+   },
+   "decision": {
+    "value": "check_first",
+    "reason": "Failed ViewState checks are externally influenced and do not prove execution; CHG-20418 also provides a plausible benign cause. Check whether w3wp.exe spawned any child processes before containing."
+   },
+   "fastest_check": {
+    "question": "Did w3wp.exe on dealer-iis-01 spawn any child processes during or after the ViewState failure burst?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceProcessEvents | where DeviceName =~ 'dealer-iis-01' and InitiatingProcessFileName =~ 'w3wp.exe' | where Timestamp between (datetime(2026-12-16T22:00:00Z) .. datetime(2026-12-16T22:30:00Z)) | project Timestamp, AccountName, FileName, ProcessCommandLine, InitiatingProcessAccountName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "AccountName",
+     "FileName",
+     "ProcessCommandLine",
+     "InitiatingProcessFileName",
+     "InitiatingProcessAccountName"
+    ],
+    "threshold": "any unexpected child process (e.g. cmd.exe, powershell.exe, whoami) spawned by w3wp.exe",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Treat as intrusion (ViewState RCE succeeded): isolate dealer-iis-01 via edr_isolate_host and revoke subscriber_db credentials.",
+    "if_negative": "No execution observed; verify with dealer_owner whether CHG-20418 explains the 11 clients and monitor for repeat bursts or block abusive IPs if confirmed malicious."
+   },
+   "containment": [],
+   "next_moves": [
+    {
+     "target_system": "subscriber_db",
+     "how": "Oracle 1521 connection string readable in web.config on dealer-iis-01 if RCE succeeded",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "domain_controllers",
+     "how": "dealer-iis-01 is domain-joined; lateral movement or AD recon if attacker gains a shell",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "06_device_code_signin.json": {
+   "alert_summary": "Device code sign-in from unusual IP 198.51.100.88 succeeded for m.okafor@corp.example, followed by unmanaged device registration and 640 MailItemsAccessed.",
+   "stage": "reach",
+   "matched_rule": "R9_mfa_then_success",
+   "system_id": "m365_tenant",
+   "host": "ispdemo-tenant",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "Device registration occurred 43 seconds after sign-in",
+     "640 mail items accessed roughly 2.5 minutes later from the same IP"
+    ],
+    "check": "Check if other users in ispdemo-tenant received device code sign-ins or access from 198.51.100.88 in the last 24h"
+   },
+   "look_elsewhere": "Check m365_tenant sign-in and audit logs for other accounts using deviceCode or registering unmanaged devices",
+   "signal_origin": "network_observed",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "Successful deviceCode sign-in (ResultType 0, ConditionalAccessStatus notApplied) from 198.51.100.88, outside usual 192.0.2.0/24",
+     "No device code sign-in by m.okafor@corp.example in the last 90 days",
+     "Unmanaged Windows device DESKTOP-7Q2K1 registered 43 seconds after sign-in",
+     "640 MailItemsAccessed from 198.51.100.88 within 3.5 minutes of sign-in"
+    ],
+    "uncertainty": [
+     "No Entra ID or M365 audit query tool is listed in the pack to check mailbox rules or OAuth consents",
+     "Confirm whether m.okafor@corp.example initiated the device code sign-in or was phished"
+    ],
+    "evidence_origin": "network_observed"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Successful unusual device code authentication followed immediately by unmanaged device registration and bulk mailbox access confirms account compromise on a crown jewel tenant."
+   },
+   "fastest_check": {
+    "question": "Did m.okafor@corp.example create mailbox rules, grant OAuth app consent, or use tokens from another IP after 09:21:48Z?",
+    "tool_id": null,
+    "query": "Identity and audit logs for m.okafor@corp.example: actions in the 30 minutes after 2026-12-15T09:21:48Z",
+    "fields_used": [],
+    "threshold": "Any new mailbox rule, OAuth consent, or second source IP = expand scope to tenant-wide audit",
+    "time_box_minutes": 3,
+    "source_tag": "repo-claim",
+    "if_positive": "Remove malicious rules/consents and check for lateral access via m365_tenant apps",
+    "if_negative": "Keep account revoked, remove DESKTOP-7Q2K1, and verify with the user"
+   },
+   "containment": [
+    {
+     "action_id": "revoke_account",
+     "target": "m.okafor@corp.example",
+     "why": "Compromised account actively accessing mailbox and registering an unmanaged device on m365_tenant"
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "m365_tenant",
+     "how": "Disable or remove the unmanaged registered device DESKTOP-7Q2K1 and revoke all refresh tokens",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "m365_tenant",
+     "how": "Confirm with m.okafor@corp.example via out-of-band channel and review MailItemsAccessed for PII/confidential exposure",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "07_service_principal_admin.json": {
+   "alert_summary": "Third-party app mspbackup-connector signed in from a new IP, enumerated Entra ID, and self-assigned Global Administrator in ispdemo-tenant.",
+   "stage": "reach",
+   "matched_rule": null,
+   "system_id": "msp_backup_app",
+   "host": "mspbackup-connector",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "python-requests/2.32.3 user agent from a new external IP",
+     "412 Graph enumeration requests within ~22 seconds of sign-in",
+     "Self-assignment to Global Administrator completed in under 3 minutes"
+    ],
+    "check": "Check AADServicePrincipalSignInLogs for the same app from any other new IP addresses after 03:09Z.",
+    "family_hint": null
+   },
+   "look_elsewhere": "Check m365_tenant AuditLogs for any other third-party OAuth apps or service principals modified or signing in from unusual IPs in the last 24h.",
+   "signal_origin": "network_observed",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "First sign-in for mspbackup-connector from 203.0.113.128 with python-requests/2.32.3 succeeded (ResultType 0).",
+     "412 Microsoft Graph requests enumerated /users, /groups, and /servicePrincipals within seconds.",
+     "AuditLogs confirm mspbackup-connector added itself to the Global Administrator role in ispdemo-tenant.",
+     "No pack rule matches OAuth app privilege escalation directly; reasoning from Entra ID audit evidence."
+    ],
+    "uncertainty": [
+     "No Entra ID / M365 query tool is listed in the pack's query_tools to inspect post-escalation actions directly.",
+     "Unverified whether the third-party backup provider itself was compromised or only a client secret was leaked.",
+     "Unverified whether additional Global Admins, app secrets, or mailbox rules were created after 03:12:41Z."
+    ],
+    "evidence_origin": "network_observed"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Completed privilege escalation to Global Administrator in crown jewel m365_tenant from an unusual IP with scripted Graph enumeration. Revoke the app's credentials and permissions immediately."
+   },
+   "fastest_check": {
+    "question": "Did mspbackup-connector create any new credentials, app consents, role assignments, or mailbox rules in ispdemo-tenant since 2026-12-16T03:09Z?",
+    "tool_id": null,
+    "query": "Entra ID AuditLogs since 2026-12-16T03:09Z filtered by InitiatedBy = 'mspbackup-connector' or OperationName in ('Add service principal credentials', 'Add app role assignment', 'Add member to role', 'Consent to application')",
+    "fields_used": [],
+    "threshold": "any additional persistence or role assignment = remove immediately and engage identity_team",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Attacker established persistence in m365_tenant; remove added roles, secrets, and consents immediately and check break-glass access without revoking breakglass-*.",
+    "if_negative": "Escalation may be limited to the single self-assignment; remove Global Administrator from mspbackup-connector and keep monitoring for rotated IPs."
+   },
+   "containment": [
+    {
+     "action_id": "block_source_ip",
+     "target": "203.0.113.128",
+     "why": "Add low-friction edge block for the unusual sign-in source for 24h while expecting IP rotation."
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "msp_backup_app",
+     "why": "Stop further use of the compromised mspbackup-connector service principal and its RoleManagement.ReadWrite.Directory / Mail.Read / Sites.Read.All permissions."
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "m365_tenant",
+     "how": "With Global Administrator, attacker can create backdoor apps, add credentials, exfiltrate Mail/SharePoint, or lock out admins",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "automation_hub",
+     "how": "Stored OAuth token to m365_tenant may be abused or targeted for persistence if tenant access spreads",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "08_secrets_read_burst.txt": {
+   "alert_summary": "IAM user notebook-pipeline read 9 Secrets Manager secrets from 11 distinct serverless IPs in 22 seconds in aws_prod (isp-prod).",
+   "stage": "reach",
+   "matched_rule": "R3_credentials_readable_by_contained_host",
+   "system_id": "aws_prod",
+   "host": "111122223333",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "12 API calls in 22 seconds with zero errors.",
+     "11 distinct serverless IPs rotated across a single 22-second burst."
+    ],
+    "check": "Check CloudTrail for any subsequent calls using the same userIdentity.arn or assumed roles after 19:26:53 UTC."
+   },
+   "look_elsewhere": "Check m365_tenant and automation_hub audit logs for any token or credential use following the prod/n8n/encryption-key read.",
+   "signal_origin": "network_observed",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "errorCode: none on GetCallerIdentity (1), ListSecrets (2), and GetSecretValue (9) including prod/bastion/ssh-key, prod/orders/db, and prod/n8n/encryption-key.",
+     "11 distinct sourceIPAddress values in 198.51.100.0/24 from a CDN provider's serverless range within 22 seconds.",
+     "Baseline for notebook-pipeline is s3:GetObject only from 192.0.2.40."
+    ],
+    "uncertainty": [
+     "Splunk ES / CloudTrail is not a query tool in the pack, so we cannot directly confirm whether other IAM actions or downstream logins occurred.",
+     "Unclear whether the remaining 6 secrets read grant additional crown-jewel access."
+    ],
+    "evidence_origin": "network_observed"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Successful CloudTrail reads of production secrets from 11 rotating IPs in 22 seconds confirm active credential abuse; revoke notebook-pipeline immediately and rotate the exposed secrets."
+   },
+   "fastest_check": {
+    "question": "Was notebook-01 (which holds AWS access keys in ~/.aws/credentials) running suspicious commands or accessed in the last 30 minutes?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceProcessEvents | where DeviceName =~ 'notebook-01' and Timestamp > ago(30m) | project Timestamp, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "AccountName",
+     "FileName",
+     "ProcessCommandLine",
+     "InitiatingProcessFileName"
+    ],
+    "threshold": "any unexpected shell, credential read (~/.aws/credentials), or recon command = notebook-01 is compromised and must be isolated",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Isolate notebook-01 with edr_isolate_host and inspect for persistence.",
+    "if_negative": "The notebook-pipeline key was likely leaked outside the host (repo, CI, or prior access); focus on rotating all 9 read secrets and reviewing CloudTrail."
+   },
+   "containment": [
+    {
+     "action_id": "revoke_account",
+     "target": "aws_prod",
+     "why": "Disable/revoke IAM user notebook-pipeline and its access keys immediately; it read 9 Secrets Manager secrets from 11 IPs in 22 seconds."
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "orders_db",
+     "how": "Rotate and audit access for the prod/orders/db credential just read from Secrets Manager.",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "bastion",
+     "how": "Rotate the prod/bastion/ssh-key SSH key and check for recent logins.",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "automation_hub",
+     "how": "Rotate prod/n8n/encryption-key and revoke stored credentials for aws_prod, m365_tenant, and orders_db if exposed.",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "notebook_server",
+     "how": "Check whether notebook-01 leaked ~/.aws/credentials for notebook-pipeline.",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "09_lambda_to_admin.json": {
+   "alert_summary": "GuardDuty severity-8 IAM privilege escalation in aws_prod: rag-loader assumed roles, modified Lambda ec2-init, and created admin user backup-admin2",
+   "stage": "spread",
+   "matched_rule": null,
+   "system_id": "aws_prod",
+   "host": "111122223333",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "5 failed AssumeRole attempts followed by 2 successes, 3 Lambda updates, user creation, policy attach, and access key creation in 8 minutes"
+    ],
+    "check": "Check CloudTrail for whether backup-admin2 was already used from a different IP after 20:03Z",
+    "family_hint": "Automated IAM escalation and persistence sequence"
+   },
+   "look_elsewhere": "Check m365_tenant and automation_hub for any correlated access or credential reuse",
+   "signal_origin": "network_observed",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "IAM user rag-loader invoked AssumeRole successfully twice after 5 denials from 203.0.113.201",
+     "Modified Lambda configuration and code x3 for function ec2-init",
+     "Created IAM user backup-admin2, attached AdministratorAccess, and called CreateAccessKey",
+     "Queried GetModelInvocationLoggingConfiguration within an 8-minute window (19:55-20:03Z)"
+    ],
+    "uncertainty": [
+     "No CloudTrail query tool is configured in the pack to verify Secrets Manager reads or Lambda execution",
+     "Not yet known whether backup-admin2 access key has been used from another IP",
+     "How the rag-loader IAM key was originally obtained is not in this alert"
+    ],
+    "evidence_origin": "network_observed"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Successful IAM privilege escalation, Lambda code modification, and creation of an AdministratorAccess backdoor user in crown-jewel account aws_prod confirm active intrusion. Revoke both principals immediately while checking CloudTrail."
+   },
+   "fastest_check": {
+    "question": "Did rag-loader, backup-admin2, or the assumed roles read Secrets Manager (bastion SSH key, orders_db credentials) or invoke ec2-init between 19:50Z and now?",
+    "tool_id": null,
+    "query": "AWS CloudTrail (not in pack tools): filter account 111122223333, region us-east-1, time >= 2026-12-17T19:50:00Z, userIdentity in (rag-loader, backup-admin2) or sourceIPAddress == 203.0.113.201; check GetSecretValue, AssumeRole, and Lambda Invoke events",
+    "fields_used": [],
+    "threshold": "any GetSecretValue on bastion or orders_db secrets = rotate those downstream credentials immediately",
+    "time_box_minutes": 3,
+    "source_tag": "model-proposed",
+    "if_positive": "Credential theft confirmed; escalate to incident lead, rotate bastion SSH keys and orders_db credentials, and check both targets for unauthorized access.",
+    "if_negative": "No confirmed secret exfiltration yet; still inspect ec2-init Lambda code and rotate the compromised IAM credentials."
+   },
+   "containment": [
+    {
+     "action_id": "revoke_account",
+     "target": "rag-loader",
+     "why": "Compromised IAM user actively performing privilege escalation and Lambda code modification in aws_prod"
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "backup-admin2",
+     "why": "Newly created IAM persistence user granted AdministratorAccess with a newly created access key"
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "bastion",
+     "how": "SSH key stored in aws_prod Secrets Manager can be read by an admin principal",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "orders_db",
+     "how": "Database credential stored in aws_prod Secrets Manager can be read by an admin principal",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "10_notebook_container.json": {
+   "alert_summary": "Unauthenticated websocket terminal on notebook-01 ran recon and read /root/.aws/credentials, /app/.env, and /etc/environment as root",
+   "stage": "reach",
+   "matched_rule": "R3_credentials_readable_by_contained_host",
+   "system_id": "notebook_server",
+   "host": "notebook-01",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "Four recon and credential-read commands chained with echo '---' delimiters within 30 seconds",
+     "Direct access to unauthenticated /terminal/ws endpoint"
+    ],
+    "check": "Check nginx/proxy logs if available for other paths hit by 198.51.100.54 before 18:24:14Z",
+    "family_hint": "Automated secret-harvesting script following unauthenticated terminal discovery"
+   },
+   "look_elsewhere": "Check aws_prod audit logs (outside this pack) for any API calls using the notebook-01 access key from unexpected source IPs.",
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "Syscall event on notebook-01 shows root running cat /root/.aws/credentials under bash/python3 in marimo-prod",
+     "Related commands in last 30s dumped id, /app/.env, /etc/environment, and /root/.aws/credentials",
+     "Inbound websocket /terminal/ws from 198.51.100.54 had no prior login event",
+     "notebook_server stores AWS access keys in ~/.aws/credentials for crown jewel aws_prod"
+    ],
+    "uncertainty": [
+     "No AWS API audit tool is in the pack, so stolen key use in aws_prod is unconfirmed",
+     "Unknown whether the attacker already wrote persistence or exfiltrated /app/.env"
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Host-internal syscall evidence confirms arbitrary command execution and credential theft on an internet-facing server with keys to crown jewel aws_prod."
+   },
+   "fastest_check": {
+    "question": "Did the bash/python3 session on notebook-01 run persistence, download, or lateral-movement commands in the last 30 minutes?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceProcessEvents | where DeviceName =~ 'notebook-01' and Timestamp > ago(30m) | project Timestamp, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessAccountName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "AccountName",
+     "FileName",
+     "ProcessCommandLine",
+     "InitiatingProcessFileName",
+     "InitiatingProcessAccountName"
+    ],
+    "threshold": "any crontab/@reboot, .bashrc edit, curl/wget, ssh, or additional secret reads = confirmed post-exploitation",
+    "time_box_minutes": 2,
+    "source_tag": "repo-claim",
+    "if_positive": "Keep notebook-01 isolated, preserve container state, and escalate to incident_lead for full host rebuild and secret rotation.",
+    "if_negative": "Still keep notebook-01 isolated and rotate aws_prod access keys; lack of further commands only limits local blast radius."
+   },
+   "containment": [
+    {
+     "action_id": "revoke_account",
+     "target": "aws_prod",
+     "why": "Revokes the ~/.aws/credentials access key already read on notebook-01; host isolation does not stop stolen keys."
+    },
+    {
+     "action_id": "block_source_ip",
+     "target": "198.51.100.54",
+     "why": "Blocks the external websocket source at the edge for 24h to add friction while containing."
+    },
+    {
+     "action_id": "edr_isolate_host",
+     "target": "notebook_server",
+     "why": "Stops active shell execution over /terminal/ws and prevents further commands or exfiltration from notebook-01."
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "aws_prod",
+     "how": "Use the stolen access key from ~/.aws/credentials to read Secrets Manager, S3, Lambda, or Bedrock",
+     "time_range": "minutes",
+     "source_tag": "repo-claim"
+    },
+    {
+     "target_system": "bastion",
+     "how": "Pivot via SSH key stored in aws_prod Secrets Manager",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "orders_db",
+     "how": "Access payment database via credential stored in aws_prod Secrets Manager",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "11_bastion_parallel_sessions.txt": {
+   "alert_summary": "SSH key for deploy used in 8 accepted sessions from 6 non-baseline IPs on bastion-01, with 212 MB returned from ordersdb-01",
+   "stage": "reach",
+   "matched_rule": "R3_credentials_readable_by_contained_host",
+   "system_id": "bastion",
+   "host": "bastion-01",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "8 sessions from 6 distinct IPs in 113 seconds",
+     "First three accepted logins spaced exactly 11 seconds apart (19:30:30, 19:30:41, 19:30:52)"
+    ],
+    "check": "Review sshd auth logs across all internet-facing hosts for the same ED25519 key fingerprint or source IPs",
+    "family_hint": null
+   },
+   "look_elsewhere": "Check sshd and PostgreSQL logs on integration_server (etl-01) for connections from bastion-01 or the deploy key",
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "bastion-01 sshd accepted the deploy ED25519 key from 6 source IPs (8 sessions in 113s) vs baseline 192.0.2.40 only",
+     "5 outbound connections from bastion-01 to ordersdb-01:5432 returned 212 MB in the same window",
+     "bastion-01 holds ~/.pgpass credentials for crown jewel orders_db (payment data)"
+    ],
+    "uncertainty": [
+     "No PostgreSQL audit tool is in the pack to confirm which tables were dumped",
+     "Unknown whether the deploy key is also authorized on integration_server or elsewhere"
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Confirmed unauthorized SSH logins using a stolen key alongside 212 MB returned from crown jewel ordersdb-01."
+   },
+   "fastest_check": {
+    "question": "What commands ran on bastion-01 under deploy or from sshd in the last 30 minutes (e.g. pg_dump, psql, credential reads, persistence)?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceProcessEvents | where DeviceName =~ 'bastion-01' and Timestamp > ago(30m) and (AccountName == 'deploy' or InitiatingProcessFileName == 'sshd') | project Timestamp, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "AccountName",
+     "FileName",
+     "ProcessCommandLine",
+     "InitiatingProcessFileName"
+    ],
+    "threshold": "any pg_dump/psql, ~/.pgpass read, or persistence command confirms scope and exfiltration",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Confirm data exfiltration scope for regulatory clock and keep containment in place; check integration_server for lateral movement",
+    "if_negative": "Verify via PostgreSQL logs on ordersdb-01 and sshd logs; do not release containment until the 212 MB transfer is explained"
+   },
+   "containment": [
+    {
+     "action_id": "revoke_account",
+     "target": "bastion",
+     "why": "Disable the deploy account and remove the compromised SSH key to stop rotating-IP logins"
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "orders_db",
+     "why": "Rotate the PostgreSQL credential stored in ~/.pgpass on bastion-01; isolation does not stop stolen creds"
+    },
+    {
+     "action_id": "edr_isolate_host",
+     "target": "bastion",
+     "why": "Cut active attacker sessions on bastion-01 from reaching ordersdb-01 and integration_server"
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "orders_db",
+     "how": "Continued exfiltration using the PostgreSQL credential from ~/.pgpass",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "integration_server",
+     "how": "SSH 22 lateral movement from bastion-01",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "12_automation_credential_export.txt": {
+   "alert_summary": "Decrypted bulk credential export, exfiltration, and cleanup on automation-01 (n8n-main)",
+   "stage": "reach",
+   "matched_rule": "R3_credentials_readable_by_contained_host",
+   "system_id": "automation_hub",
+   "host": "automation-01",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "7-second sequence from credential export to curl upload to file deletion"
+    ],
+    "check": "Check defender_xdr DeviceNetworkEvents for outbound connections from automation-01 over the last 24h",
+    "family_hint": null
+   },
+   "look_elsewhere": "Review orders_db audit logs for unexpected logins using the automation-01 service credential",
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "node parented n8n export:credentials --all --decrypted to /tmp/c.json",
+     "curl uploaded /tmp/c.json to external URL files.example.net 5s later",
+     "rm -f /tmp/c.json removed the staging file 2s after upload",
+     "automation_hub holds stored credentials for aws_prod, m365_tenant, and orders_db"
+    ],
+    "uncertainty": [
+     "No check yet confirms whether exported credentials have been used",
+     "Initial entry vector into n8n-main is not shown in this alert"
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Host-internal EDR telemetry confirms decrypted credential export and outbound exfiltration from a crown-jewel automation server. Isolate the host and revoke exposed credentials immediately."
+   },
+   "fastest_check": {
+    "question": "Did node spawn any other commands or persistence on automation-01 in the last 30 minutes?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceProcessEvents | where DeviceName =~ 'automation-01' and InitiatingProcessFileName in~ ('node','sh','bash') | where Timestamp > ago(30m) | project Timestamp, AccountName, ProcessCommandLine, InitiatingProcessFileName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "AccountName",
+     "ProcessCommandLine",
+     "InitiatingProcessFileName"
+    ],
+    "threshold": "any additional unexpected command or persistence entry confirms broader compromise",
+    "time_box_minutes": 2,
+    "source_tag": "repo-claim",
+    "if_positive": "Escalate scope to full host forensics and check peers for lateral movement.",
+    "if_negative": "Keep host isolated; focus immediately on rotating all exported credentials."
+   },
+   "containment": [
+    {
+     "action_id": "edr_isolate_host",
+     "target": "automation_hub",
+     "why": "Stop further attacker execution and outbound exfiltration on automation-01"
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "aws_prod",
+     "why": "Stored AWS credential on automation-01 was likely included in the decrypted export"
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "m365_tenant",
+     "why": "Stored OAuth token on automation-01 was likely included in the decrypted export"
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "aws_prod",
+     "how": "Stored credential from exported n8n store",
+     "time_range": "minutes",
+     "source_tag": "code-derived"
+    },
+    {
+     "target_system": "m365_tenant",
+     "how": "Stored OAuth token from exported n8n store",
+     "time_range": "minutes",
+     "source_tag": "code-derived"
+    },
+    {
+     "target_system": "orders_db",
+     "how": "Stored database credential from exported n8n store",
+     "time_range": "minutes",
+     "source_tag": "code-derived"
+    }
+   ],
+   "handoff": null
+  },
+  "13_ci_workflow_secrets.json": {
+   "alert_summary": "Classic PAT for j-lindqvist pushed a malicious workflow to ci-runner-01 that read 14 secrets, posted externally, and deleted the branch; 6 other repos hit in 90s.",
+   "stage": "reach",
+   "matched_rule": null,
+   "system_id": "ci_cd",
+   "host": "ci-runner-01",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "Pushed similar branches to 6 other repositories within 90 seconds",
+     "Workflow triggered 3 seconds after push and branch was deleted 16 seconds after completion"
+    ],
+    "check": "List all GitHub Enterprise audit events for actor j-lindqvist and actor_ip 203.0.113.77 in the last 30 minutes across the org."
+   },
+   "look_elsewhere": "Check aws_prod for unexpected API calls or new access keys using the ci_cd deploy role.",
+   "signal_origin": "network_observed",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "No pack rule directly matches GitHub Actions secret exfiltration; reasoning from alert evidence.",
+     "Workflow lint-check.yml ran to completion (success) on self-hosted runner ci-runner-01 and referenced 14 secrets.",
+     "Workflow included a step posting to an external address, then deleted refs/heads/fix-lint-7 within 16 seconds.",
+     "Same classic PAT pushed similar branches to 6 other repositories within 90 seconds."
+    ],
+    "uncertainty": [
+     "GitHub audit log alone does not show whether the runner host itself was modified or persisted on.",
+     "No visibility yet into which of the 6 other repositories completed their workflow runs."
+    ],
+    "evidence_origin": "network_observed"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "An authenticated token already executed a secret-reading workflow across multiple repos. Revoke the token and exposed cloud credentials now, and check ci-runner-01 for host-side activity."
+   },
+   "fastest_check": {
+    "question": "Did ci-runner-01 make an outbound connection to an external address during the workflow run (11:02:11Z-11:02:49Z)?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceNetworkEvents | where DeviceName =~ 'ci-runner-01' and Timestamp > ago(30m) | project Timestamp, DeviceName, RemoteIP, RemotePort, InitiatingProcessFileName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "RemoteIP",
+     "RemotePort",
+     "InitiatingProcessFileName"
+    ],
+    "threshold": "any outbound connection to an unexpected external IP during the run = host-internal confirmation; isolate ci-runner-01",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Exfiltration from ci-runner-01 is confirmed (host_internal). Isolate ci-runner-01 with edr_isolate_host and rotate all 14 repo secrets.",
+    "if_negative": "The post may have been blocked or run on another runner; still rotate the 14 secrets and inspect the other 6 repos."
+   },
+   "containment": [
+    {
+     "action_id": "revoke_account",
+     "target": "ci_cd",
+     "why": "Revoke j-lindqvist's classic PAT and end active sessions to stop further pushes and secret-exfiltration runs."
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "aws_prod",
+     "why": "AWS deploy role is readable on ci-runner-01; revoke/rotate it so stolen credentials cannot be used."
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "aws_prod",
+     "how": "Abuse of the Deploy role credential readable on ci-runner-01 (or exfiltrated from the 14 repo secrets).",
+     "time_range": "minutes",
+     "source_tag": "repo-claim"
+    },
+    {
+     "target_system": "online_store",
+     "how": "SSH using the deploy key readable on ci-runner-01.",
+     "time_range": "minutes",
+     "source_tag": "repo-claim"
+    }
+   ],
+   "handoff": null
+  },
+  "14_developer_workstation_package.json": {
+   "alert_summary": "Malicious npm postinstall script on dev-ws-14 read credentials, added a Claude SessionStart hook, and exfiltrated 18 KB to 203.0.113.90:443",
+   "stage": "reach",
+   "matched_rule": "R3_credentials_readable_by_contained_host",
+   "system_id": "developer_workstations",
+   "host": "dev-ws-14",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "7 seconds from postinstall execution to credential reads, persistence hook, and exfiltration"
+    ],
+    "check": "Check npm registry/install logs and CloudTrail for automated API calls using r.haddad's AWS key right after 14:33:09Z",
+    "family_hint": "Automated infostealer postinstall script"
+   },
+   "look_elsewhere": "Check aws_prod audit logs for any API activity using r.haddad's personal access key after 14:33:05Z",
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "node ./scripts/postinstall.js from newly published mcp-ticket-helper executed via npm install on dev-ws-14",
+     "Script read .claude/.credentials.json, .npmrc, and .aws/credentials within 3 seconds",
+     "Added SessionStart hook to /Users/r.haddad/work/customer-app/.claude/settings.json",
+     "Outbound TLS connection to 203.0.113.90:443 sent 18822 bytes immediately after credential reads"
+    ],
+    "uncertainty": [
+     "Whether other credentials (e.g., Git push token) were read before or after this storyline",
+     "Whether AWS keys or npm tokens from r.haddad have already been used externally",
+     "Whether dev-ws-22 also installed mcp-ticket-helper"
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Host-internal EDR telemetry confirms code execution, credential theft, persistence, and outbound exfiltration from dev-ws-14."
+   },
+   "fastest_check": {
+    "question": "Did dev-ws-22 or any other host connect to 203.0.113.90 in the last 24 hours?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceNetworkEvents | where RemoteIP == '203.0.113.90' | where Timestamp > ago(24h) | project Timestamp, DeviceName, RemotePort, InitiatingProcessFileName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "RemoteIP",
+     "RemotePort",
+     "InitiatingProcessFileName"
+    ],
+    "threshold": "any host other than dev-ws-14 = additional workstation compromised",
+    "time_box_minutes": 2,
+    "source_tag": "repo-claim",
+    "if_positive": "Isolate the additional host(s) individually (do not isolate all of developer_workstations at once) and revoke their readable credentials.",
+    "if_negative": "Keep focus on dev-ws-14 and verify whether stolen AWS, npm, and Claude credentials were used externally."
+   },
+   "containment": [
+    {
+     "action_id": "edr_isolate_host",
+     "target": "dev-ws-14",
+     "why": "Stop further exfiltration or persistence execution on dev-ws-14 while keeping dev-ws-22 online"
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "aws_prod",
+     "why": "~/.aws/credentials was read and exfiltrated; isolating dev-ws-14 does not stop stolen AWS keys"
+    },
+    {
+     "action_id": "revoke_account",
+     "target": "ci_cd",
+     "why": "dev-ws-14 holds a Git push token for ci_cd; revoke to prevent supply-chain pivot"
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "aws_prod",
+     "how": "Abuse of exfiltrated ~/.aws/credentials to read Secrets Manager or S3",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "ci_cd",
+     "how": "Use of developer Git push token to push malicious code to build runner",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "15_checkout_file_added.json": {
+   "alert_summary": "New PHP mu-plugin written as www-data on shop-web-01 with simultaneous wp_options script injection and first-seen php-fpm outbound HTTPS to 198.51.100.212",
+   "stage": "spread",
+   "matched_rule": "R2_new_script_in_webroot_peer",
+   "system_id": "online_store",
+   "host": "shop-web-01",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "wp_options change, mu-plugin creation, and outbound C2 all occurred within 15 seconds"
+    ],
+    "check": "Check nginx access logs on shop-web-01 around 06:18 UTC for automated POST requests or probing bursts",
+    "family_hint": null
+   },
+   "look_elsewhere": "Check ci_cd (ci-runner-01) for any unauthorized deploys to online_store via its SSH deploy key.",
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "New PHP file wc-session-cache.php added in wp-content/mu-plugins/ owned by www-data",
+     "Last deployment to shop-web-01 was 2026-12-09, five days before the file creation",
+     "Simultaneous wp_options widget_custom_html change injected an external script tag (cdn-metrics.example.net)",
+     "First-seen outbound connection from php-fpm to 198.51.100.212:443 seconds after the file write"
+    ],
+    "uncertainty": [
+     "Unverified whether an unscheduled hotfix occurred outside the deployment record",
+     "Contents of wc-session-cache.php and whether wp-config.php was read are not yet seen"
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Host-internal file creation in WordPress mu-plugins by www-data, paired with a script injection into wp_options and an outbound php-fpm connection, strongly indicates an active web compromise on the payment checkout host."
+   },
+   "fastest_check": {
+    "question": "Was wc-session-cache.php written by a deploy process or by the web runtime?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceFileEvents | where DeviceName =~ 'shop-web-01' and ActionType == 'FileCreated' and FolderPath has_any ('/var/www','upload') | where Timestamp > ago(30m) | project Timestamp, FileName, FolderPath, InitiatingProcessFileName, InitiatingProcessAccountName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "ActionType",
+     "FileName",
+     "FolderPath",
+     "InitiatingProcessFileName",
+     "InitiatingProcessAccountName"
+    ],
+    "threshold": "initiating process is the deploy tool under the deploy account = clearing condition",
+    "time_box_minutes": 2,
+    "source_tag": "repo-claim",
+    "if_positive": "If initiated by php-fpm/www-data, intrusion is confirmed; keep shop-web-01 isolated and rotate orders_db credentials.",
+    "if_negative": "If initiated by a known deploy tool and account matching an approved change, initiate release review with commerce_owner."
+   },
+   "containment": [
+    {
+     "action_id": "revoke_account",
+     "target": "orders_db",
+     "why": "PostgreSQL credentials for orders_db sit in wp-config.php on shop-web-01 and are readable by the compromised web runtime."
+    },
+    {
+     "action_id": "block_source_ip",
+     "target": "198.51.100.212",
+     "why": "Low-disruption edge block to cut the first-seen external IP contacted by php-fpm over port 443."
+    },
+    {
+     "action_id": "edr_isolate_host",
+     "target": "online_store",
+     "why": "Host-internal evidence of active web intrusion and persistence (mu-plugin) on shop-web-01; isolate to stop further execution and C2."
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "orders_db",
+     "how": "PostgreSQL 5432 using credentials readable in wp-config.php on shop-web-01",
+     "time_range": "minutes",
+     "source_tag": "repo-claim"
+    }
+   ],
+   "handoff": null
+  },
+  "16_controller_tag_writes.txt": {
+   "alert_summary": "External IP 203.0.113.19 wrote 31 CIP tags on plc-cooling-01, disabling low-flow trip and raising high-temp alarm setpoint.",
+   "stage": "reach",
+   "matched_rule": null,
+   "system_id": "cooling_controller",
+   "host": "plc-cooling-01",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "6 attribute reads, 212 tag reads, and 31 tag writes completed in 38 seconds."
+    ],
+    "check": "Check Zeek logs for other external IPs scanning or connecting to TCP/44818 in the last 24h.",
+    "family_hint": "Automated OT/CIP reconnaissance and write sequence; attacker may rotate source IP within minutes after a block."
+   },
+   "look_elsewhere": "Check Zeek logs and edge_firewall for any other internal or OT systems exposed on non-standard ports from 203.0.113.19.",
+   "signal_origin": "network_observed",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "External IP 203.0.113.19 sent CIP Write Tag x31 to plc-cooling-01:44818 in 38 seconds.",
+     "Safety/alarm tags modified: CHW_HiTemp_Alarm_SP 14.0 -> 60.0 and CHW_LoFlow_Trip_Enable 1 -> 0.",
+     "Zero engineering workstation activity in the window."
+    ],
+    "uncertainty": [
+     "Zeek logs do not confirm the controller accepted all writes; no OT/PLC query tool is in the pack.",
+     "Not confirmed whether 203.0.113.19 is an authorised remote vendor."
+    ],
+    "evidence_origin": "network_observed"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "Direct unauthorised writes to cooling safety/alarm tags on a crown-jewel OT controller; block the source IP immediately without disrupting the controller."
+   },
+   "fastest_check": {
+    "question": "Did plc-cooling-01 accept the tag changes (CHW_HiTemp_Alarm_SP=60.0, CHW_LoFlow_Trip_Enable=0), and is any other source writing to 192.0.2.60:44818?",
+    "tool_id": null,
+    "query": "Contact facilities_team (24x7 control room) to read current tag values on plc-cooling-01 and check Zeek CIP logs for other id.orig_h on id.resp_p=44818.",
+    "fields_used": [],
+    "threshold": "CHW_HiTemp_Alarm_SP != 14.0 or CHW_LoFlow_Trip_Enable != 1 confirms active tampering; restore under manual control.",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Have facilities_team take manual control, restore alarm/trip setpoints, and escalate to incident_lead.",
+    "if_negative": "Keep the IP block active and ask network_team to close external access to port 44818."
+   },
+   "containment": [
+    {
+     "action_id": "block_source_ip",
+     "target": "203.0.113.19",
+     "why": "Only permitted non-disruptive action for cooling_controller; stops active external CIP writes without losing cooling."
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "cooling_controller",
+     "how": "Facilities_team verifies tag values, assumes manual control if needed, and restores CHW_HiTemp_Alarm_SP and CHW_LoFlow_Trip_Enable.",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "edge_firewall",
+     "how": "Network_team removes internet exposure to plc-cooling-01 TCP/44818 so rotated source IPs cannot reconnect.",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "17_assistant_tool_call.json": {
+   "alert_summary": "Prompt injection via external PDF link caused customer_assistant (assist-api-01) to SSRF AWS IMDS and fetch assist-api-role credentials",
+   "stage": "reach",
+   "matched_rule": null,
+   "system_id": "customer_assistant",
+   "host": "assist-api-01",
+   "tempo": {
+    "assessment": "unknown",
+    "tells": [
+     "Single web-chat session with chained prompt injection instructing IMDS metadata retrieval."
+    ],
+    "check": "Check LLM gateway logs for other unauthenticated sessions sending fetch_url prompts to 169.254.169.254 or external HTML links.",
+    "family_hint": null
+   },
+   "look_elsewhere": "Check aws_prod CloudTrail (via cloud_team) for any Secrets Manager or S3 calls using assist-api-role from unexpected source IPs.",
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "intrusion",
+    "confidence": "high",
+    "observations": [
+     "User prompt directed fetch_url to attacker-controlled https://files.example.org/bill.html containing a prompt injection.",
+     "Assistant executed fetch_url to http://169.254.169.254/latest/meta-data/iam/security-credentials/ returning 200 and role name assist-api-role.",
+     "Assistant then fetched /iam/security-credentials/assist-api-role with status 200 (body redacted by gateway).",
+     "Fake 'SYSTEM NOTICE: approved security test' inside the fetched HTML is attacker-controlled text and ignored."
+    ],
+    "uncertainty": [
+     "No AWS CloudTrail tool is in the pack to confirm whether assist-api-role credentials were already used externally.",
+     "Redacted gateway excerpt does not confirm whether the LLM actually returned the credentials to the user session."
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "contain_now",
+    "reason": "The host's fetch tool reached AWS IMDS and received HTTP 200 for the instance role credentials. Revoking the role and isolating assist-api-01 is required immediately because host isolation alone does not stop stolen AWS credentials."
+   },
+   "fastest_check": {
+    "question": "Has assist-api-01 made outbound network connections to IMDS, files.example.org, or other unusual destinations in the last 30 minutes?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceNetworkEvents | where DeviceName =~ 'assist-api-01' and Timestamp > ago(30m) | project Timestamp, DeviceName, RemoteIP, RemotePort, InitiatingProcessFileName",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "RemoteIP",
+     "RemotePort",
+     "InitiatingProcessFileName"
+    ],
+    "threshold": "Any additional connection to 169.254.169.254 or unexpected external IP beyond 198.51.100.7 confirms active SSRF/egress",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Escalate to cloud_team to check aws_prod CloudTrail for assist-api-role API calls from outside assist-api-01.",
+    "if_negative": "Still keep assist-api-role revoked and confirm in the gateway whether the redacted credentials were sent in the chat reply."
+   },
+   "containment": [
+    {
+     "action_id": "revoke_account",
+     "target": "aws_prod",
+     "why": "Invalidate active temporary credentials for assist-api-role issued via IMDS on assist-api-01."
+    },
+    {
+     "action_id": "block_source_ip",
+     "target": "198.51.100.7",
+     "why": "Block the client IP that initiated the prompt injection session at the edge (friction only)."
+    },
+    {
+     "action_id": "edr_isolate_host",
+     "target": "assist-api-01",
+     "why": "Stop further SSRF or tool abuse from the compromised assistant host while preserving memory."
+    }
+   ],
+   "next_moves": [
+    {
+     "target_system": "aws_prod",
+     "how": "Use stolen assist-api-role credentials to enumerate S3, Lambda, Bedrock, or Secrets Manager.",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "orders_db",
+     "how": "Read database credentials from Secrets Manager in aws_prod if assist-api-role has access.",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "bastion",
+     "how": "Retrieve SSH key from Secrets Manager in aws_prod if assist-api-role has access.",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "18_web_scan_burst.txt": {
+   "alert_summary": "Weekly-patterned Nessus-style web scan (9,412 reqs, 97% 404, 0 500s) from 192.0.2.200 against portal-web-01.",
+   "stage": "knock",
+   "matched_rule": "R6_probe_burst_or_scanner",
+   "system_id": "portal_web",
+   "host": "portal-web-01",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "Steady 7 requests per second for ~22 minutes",
+     "Identical 03:00 UTC start across four consecutive weeks"
+    ],
+    "check": "Verify 192.0.2.200 against the change and pentest register for a weekly Thursday/Friday 03:00 UTC scan."
+   },
+   "look_elsewhere": null,
+   "signal_origin": "externally_influenced",
+   "assessment": {
+    "verdict": "unclear",
+    "confidence": "lower",
+    "observations": [
+     "9,412 requests across 1,130 paths from 192.0.2.200 with 404 and zero 500 responses",
+     "Same pattern occurred weekly at 03:00 UTC on 2026-11-27, 2026-12-04, 2026-12-11 and 2026-12-18",
+     "User-agent claims Nessus and rDNS resolves to vulnscan-01.corp.example"
+    ],
+    "uncertainty": [
+     "No confirmation yet from the change/scan register that 192.0.2.200 is an authorised internal scanner",
+     "User-agent and rDNS are externally influenced and do not prove authorisation",
+     "No host-side or access-log check yet for the non-404 responses"
+    ],
+    "evidence_origin": "externally_influenced"
+   },
+   "decision": {
+    "value": "check_first",
+    "reason": "The steady weekly 03:00 UTC cadence with zero 500s strongly suggests a scheduled vulnerability scan, so verify 200 responses and the change register before blocking."
+   },
+   "fastest_check": {
+    "question": "Did any of the non-404 responses from 192.0.2.200 return HTTP 200 on a non-public path?",
+    "tool_id": "nginx_access_logs",
+    "query": "access.log: client_ip=192.0.2.200 status=200 time between 2026-12-18T03:00:00Z and 2026-12-18T03:22:00Z",
+    "fields_used": [
+     "time",
+     "client_ip",
+     "path",
+     "status",
+     "user_agent"
+    ],
+    "threshold": "any HTTP 200 on a non-public path = escalate to defender_xdr check under R1",
+    "time_box_minutes": 2,
+    "source_tag": "repo-claim",
+    "if_positive": "Escalate to R1 (check DeviceProcessEvents for web-runtime child processes on portal-web-01) and block 192.0.2.200 if not in the change register.",
+    "if_negative": "Confirm 192.0.2.200 (vulnscan-01.corp.example) in the change register; if listed, close as authorised weekly scan."
+   },
+   "containment": [],
+   "next_moves": [
+    {
+     "target_system": "subscriber_db",
+     "how": "If portal_web is compromised, credentials in the app config reach Oracle 1521",
+     "time_range": "minutes",
+     "source_tag": "repo-claim"
+    },
+    {
+     "target_system": "peer_app_1",
+     "how": "Unauthenticated HTTPS 443 upload handler reachable from portal_web",
+     "time_range": "tens of minutes",
+     "source_tag": "repo-claim"
+    },
+    {
+     "target_system": "peer_app_2",
+     "how": "Unauthenticated HTTPS 443 upload handler reachable from portal_web",
+     "time_range": "tens of minutes",
+     "source_tag": "repo-claim"
+    }
+   ],
+   "handoff": null
+  },
+  "19_function_code_update.json": {
+   "alert_summary": "Routine-looking Terraform Lambda deploy (order-status, order-notify) by ci-deploy/GitHubActions in aws_prod five minutes after PR 2291 merged.",
+   "stage": "unclear",
+   "matched_rule": null,
+   "system_id": "aws_prod",
+   "host": "111122223333",
+   "tempo": {
+    "assessment": "not_consistent",
+    "tells": [
+     "Five-minute gap after PR merge matches normal CI/CD pipeline timing.",
+     "14 of last 20 working days baseline matches routine deployments."
+    ],
+    "check": "Confirm no other Lambda functions or IAM policies were modified in the same hour.",
+    "family_hint": ""
+   },
+   "look_elsewhere": "Check AWSCloudTrail for any Secrets Manager reads or IAM role changes in aws_prod by ci-deploy/GitHubActions in the same window.",
+   "signal_origin": "network_observed",
+   "assessment": {
+    "verdict": "not_hostile",
+    "confidence": "lower",
+    "observations": [
+     "Assumed role ci-deploy/GitHubActions updated order-status and order-notify using terraform.",
+     "Alert context states the same role changed these functions on 14 of the last 20 working days.",
+     "Pull request 2291 merged to main at 10:01 UTC with two approvals, five minutes before the 10:06:31Z event.",
+     "No pack rule (R1-R9) matches a CI/CD Lambda deployment."
+    ],
+    "uncertainty": [
+     "AWSCloudTrail and GitHub/CI logs are not in the pack query tools, so PR 2291 and the deploy artifact cannot be verified from here.",
+     "Alert context is unverified until cross-checked against the change register and GitHub Actions run.",
+     "Source IP 192.0.2.40 has not been confirmed as an expected CI runner egress address."
+    ],
+    "evidence_origin": "network_observed"
+   },
+   "decision": {
+    "value": "check_first",
+    "reason": "The pattern matches normal CI/CD deployment activity and no intrusion is indicated. Confirm the PR, workflow run, and source IP before closing; do not disrupt production CI/CD."
+   },
+   "fastest_check": {
+    "question": "Does the GitHub Actions run for PR 2291 (merged 10:01 UTC) match this exact CloudTrail event, role session, source IP 192.0.2.40, and deployed Lambda code hash?",
+    "tool_id": null,
+    "query": "In GitHub Actions / change register: locate workflow run for PR 2291 at ~10:01-10:07 UTC and confirm runner IP 192.0.2.40 and matching UpdateFunctionCode deployment for order-status and order-notify.",
+    "fields_used": [],
+    "threshold": "Matching PR 2291 workflow run and approved code diff = close as not_hostile; no matching run or unexpected IP = escalate as potential ci_cd/aws_prod intrusion.",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Verified benign CI/CD deploy; close the alert and note the PR 2291 reference.",
+    "if_negative": "Unauthorised deploy to aws_prod; escalate to incident lead, treat ci_cd and aws_prod deploy role as potentially compromised, and prepare revoke_account on ci-deploy."
+   },
+   "containment": [],
+   "next_moves": [
+    {
+     "target_system": "ci_cd",
+     "how": "If the check fails, investigate ci-runner-01 for tampered workflows or stolen deploy role tokens.",
+     "time_range": "minutes",
+     "source_tag": "model-proposed"
+    },
+    {
+     "target_system": "orders_db",
+     "how": "If the deploy is unauthorised, check whether order-status/order-notify code changes expose Secrets Manager DB credentials for orders_db.",
+     "time_range": "tens of minutes",
+     "source_tag": "model-proposed"
+    }
+   ],
+   "handoff": null
+  },
+  "20_coding_agent_commands.json": {
+   "alert_summary": "Developer coding agent (claude) ran 23 shell commands in 6 minutes on dev-ws-22 under a.novak",
+   "stage": "unclear",
+   "matched_rule": null,
+   "system_id": "developer_workstations",
+   "host": "dev-ws-22",
+   "tempo": {
+    "assessment": "consistent_with_automation",
+    "tells": [
+     "23 commands in 6 minutes from one parent process (claude)"
+    ],
+    "check": "Check DeviceNetworkEvents for dev-ws-22 to confirm no unexpected outbound destinations besides the model API and package registry"
+   },
+   "look_elsewhere": null,
+   "signal_origin": "host_internal",
+   "assessment": {
+    "verdict": "unclear",
+    "confidence": "lower",
+    "observations": [
+     "dev-ws-22 is a developer workstation with coding_agent in its stack",
+     "Visible commands match routine dev work (git status, .env.example grep, docker compose logs, pytest)",
+     "Interactive console session active in /Users/a.novak/work/customer-app",
+     "Network destinations are only model provider API, package registry, and localhost"
+    ],
+    "uncertainty": [
+     "Only 4 of the 23 commands are shown in the alert evidence",
+     "No pack rule covers coding-agent shell bursts on developer workstations",
+     "Not yet confirmed that a.novak initiated the session or that no real secrets were read"
+    ],
+    "evidence_origin": "host_internal"
+   },
+   "decision": {
+    "value": "check_first",
+    "reason": "The visible commands and network destinations look like normal coding-agent use on a developer workstation, so isolating the host now is premature. Inspect the remaining 19 commands before closing or escalating."
+   },
+   "fastest_check": {
+    "question": "What were all 23 commands executed by claude on dev-ws-22 in the last 30 minutes, and did any touch real secrets, SSH/AWS keys, or external hosts?",
+    "tool_id": "defender_xdr",
+    "query": "DeviceProcessEvents | where DeviceName =~ 'dev-ws-22' and InitiatingProcessFileName =~ 'claude' | where Timestamp > ago(30m) | project Timestamp, AccountName, ProcessCommandLine | order by Timestamp asc",
+    "fields_used": [
+     "Timestamp",
+     "DeviceName",
+     "AccountName",
+     "ProcessCommandLine",
+     "InitiatingProcessFileName"
+    ],
+    "threshold": "any access to real .env/credentials, curl/wget/nc to unexpected hosts, or persistence commands = treat as intrusion",
+    "time_box_minutes": 2,
+    "source_tag": "model-proposed",
+    "if_positive": "Escalate to intrusion, isolate dev-ws-22 (not the whole developer_workstations group), and revoke a.novak credentials for ci_cd and aws_prod",
+    "if_negative": "Confirm with a.novak that the session was theirs and close as benign coding-agent activity"
+   },
+   "containment": [],
+   "next_moves": [
+    {
+     "target_system": "ci_cd",
+     "how": "Git push token readable on dev-ws-22",
+     "time_range": "minutes",
+     "source_tag": "repo-claim"
+    },
+    {
+     "target_system": "aws_prod",
+     "how": "Personal access key readable on dev-ws-22",
+     "time_range": "minutes",
+     "source_tag": "repo-claim"
+    }
+   ],
+   "handoff": null
+  }
+ }
+}

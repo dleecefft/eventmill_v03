@@ -118,7 +118,7 @@ export EVENTMILL_SECRET_TTYD_USER="eventmill-ttyd-user"
 export EVENTMILL_SECRET_TTYD_CRED="eventmill-ttyd-cred"
 
 # Providers this deployment may bind, space-separated. All three by default.
-# Known ids: gcp_gemini anthropic openai openai_daybreak_blue anthropic_cyber —
+# Known ids: gcp_gemini anthropic openai openai_cyber anthropic_cyber —
 # an unknown one is refused, not ignored, because a typo would otherwise deploy
 # with that provider silently absent.
 #
@@ -128,7 +128,7 @@ export EVENTMILL_SECRET_TTYD_CRED="eventmill-ttyd-cred"
 # Manager never binds, and the symptom is a vendor that is simply missing
 # rather than an error. Adopting a vendor is a secret version plus a restart.
 # A key can be verified before adoption with 'providers probe <id>'.
-export EVENTMILL_LLM_PROVIDERS="gcp_gemini anthropic openai openai_daybreak_blue anthropic_cyber"
+export EVENTMILL_LLM_PROVIDERS="gcp_gemini anthropic openai openai_cyber anthropic_cyber"
 
 # ttyd web terminal credentials (used by deploy-cloudrun.sh quick deploy only)
 export TTYD_USERNAME="analyst"

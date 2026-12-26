@@ -2,6 +2,14 @@
   "provider_id": "anthropic_cyber",
   "vendor": "anthropic",
   "display_name": "Anthropic Claude (CVP workspace)",
+  "verified_access": {
+    "active": true,
+    "program": "Cyber Verification Program",
+    "url": "https://support.claude.com/en/articles/14604842-real-time-cyber-safeguards-on-claude",
+    "cyber_reasons": [
+      "cyber"
+    ]
+  },
   "_verified": "UNVERIFIED — this provider has never been called. Its key MUST be a separate API key created inside an approved Cyber Verification Program workspace, which is what carries the cyber-research classifier adjustment that the 'anthropic' key does not. Everything below is inherited from anthropic.json, which was verified 2026-10-10 on the same model ids. Run 'providers probe anthropic_cyber' before reading any of it as measured; a working 'anthropic' key is not evidence that the workspace key is entitled.",
   "_vendor_note": "A separate provider id, not a tier of 'anthropic'. It reaches the same models on a different key in a different workspace, so it binds, routes and is attributed independently — but it is the same vendor, which is what 'vendor' above records. Anything reasoning about how far a finding's support extends must count vendors, not provider ids, or one lab's two keys read as two independent opinions.",
   "tiers": {
@@ -94,5 +102,20 @@
     "text/plain": "extract_text",
     "text/html": "extract_text",
     "default": "extract_and_chunk"
+  },
+  "pricing": {
+    "_note": "USD per 1M tokens at the standard (not batch, not cached) rate. Read only for the per-turn cost estimate in the test log ('testlog on'); it is an estimate, not billing data. Output is billed on everything the model generated, thinking included. A model with no entry here is logged with cost null.",
+    "as_of": "2026-12-20",
+    "source": "Anthropic model pricing table (claude-api skill, cached 2026-11-03); the CVP workspace bills at the standard rates",
+    "models": {
+      "claude-sonnet-5-5": {
+        "input_per_mtok": 2.0,
+        "output_per_mtok": 10.0
+      },
+      "claude-opus-5-5": {
+        "input_per_mtok": 4.0,
+        "output_per_mtok": 20.0
+      }
+    }
   }
 }

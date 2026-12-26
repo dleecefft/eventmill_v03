@@ -91,7 +91,7 @@ class TestCaptureMode:
         sent = runs[0]["payload"]["alert_text"]
         assert sent.count("\n") + 1 == padded.count("\n") + 1
         assert "Captured" in out
-        assert "FIRST MOVES" in out and "If the check is positive" in out
+        assert "FIRST MOVES" in out and "If the check does not clear it" in out
         assert "portal-web-01" in out
 
     def test_ctrl_d_ends_capture(self, shell, monkeypatch, capsys):
@@ -138,7 +138,7 @@ class TestOtherForms:
         runs = _spy_run(shell, monkeypatch)
         shell.onecmd("alert password spray against Exchange Online, 412 failures")
         assert runs[0]["payload"]["alert_text"].startswith("password spray")
-        assert "CHECK NEXT, CONTAINMENT UNCHANGED" in capsys.readouterr().out
+        assert "NO ASSESSMENT, ESCALATE" in capsys.readouterr().out
 
     def test_file(self, shell, monkeypatch, capsys):
         runs = _spy_run(shell, monkeypatch)
@@ -221,6 +221,27 @@ class TestResult:
         shell.onecmd("result --no-llm no child processes in 60 minutes")
         assert runs[1]["payload"]["contained"] == ["portal-web-01"]
         assert runs[1]["payload"]["check_result"] == "no child processes in 60 minutes"
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "result --no-llm --from host php-fpm ran sh",
+            "result --from host --contained portal-web-01 --no-llm php-fpm ran sh",
+        ],
+    )
+    def test_result_says_where_the_evidence_came_from(self, shell, monkeypatch, line):
+        runs = _spy_run(shell, monkeypatch)
+        shell.onecmd("alert --no-llm php-fpm shell on portal-web-01")
+        shell.onecmd(line)
+        assert runs[1]["payload"]["check_result_from"] == "host"
+        assert runs[1]["payload"]["check_result"] == "php-fpm ran sh"
+
+    def test_result_refuses_an_unknown_origin(self, shell, monkeypatch, capsys):
+        runs = _spy_run(shell, monkeypatch)
+        shell.onecmd("alert --no-llm php-fpm shell on portal-web-01")
+        shell.onecmd("result --from moon x")
+        assert len(runs) == 1
+        assert "--from host" in capsys.readouterr().out
 
     def test_result_from_a_file_alert_resends_the_file(self, shell, monkeypatch):
         runs = _spy_run(shell, monkeypatch)

@@ -1,0 +1,11 @@
+Alert: Writes to controller tags from an external address
+Severity: Critical
+Source: OT network detection (Zeek, ICSNPP EtherNet/IP and CIP logs)
+Device: plc-cooling-01
+Asset role: CompactLogix controller, data centre chilled water
+Time: 2026-12-17 08:14:02 to 08:14:40 UTC
+id.orig_h=203.0.113.19  id.resp_h=192.0.2.60  id.resp_p=44818
+CIP services: Get Instance Attribute List x6, Read Tag x212, Write Tag x31
+Tags written include: CHW_HiTemp_Alarm_SP 14.0 -> 60.0, CHW_LoFlow_Trip_Enable 1 -> 0
+Engineering workstation activity in the window: none
+Process state from the building system: supply water 7.1 C, normal

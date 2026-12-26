@@ -1,0 +1,11 @@
+Alert: Web vulnerability scan against internet-facing application
+Severity: High
+Source: Suricata IDS
+Time: 2026-12-18 03:00:04 to 03:21:50 UTC
+src_ip: 192.0.2.200
+dest: portal-web-01:443
+Requests: 9,412 across 1,130 paths, 97 percent answered 404, none answered 500
+user_agent: Mozilla/5.0 (compatible; Nessus)
+Rate: steady 7 requests a second
+Reverse DNS of source: vulnscan-01.corp.example
+Same pattern seen: 2026-12-11 03:00, 2026-12-04 03:00, 2026-11-27 03:00

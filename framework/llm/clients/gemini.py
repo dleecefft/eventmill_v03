@@ -19,10 +19,15 @@ import re
 import time
 from typing import Any
 
-from ...plugins.protocol import LLMResponse, QueryHints
+from ...plugins.protocol import LLMRefusal, LLMResponse, QueryHints
 from ..backends.base import DocumentPart
 from ..model_client import PROBE_PROMPT, LLMProbeResult, compose_prompt
-from ..providers import DEFAULT_PROVIDER_ID, load_tier_specs, ping_budget
+from ..providers import (
+    DEFAULT_PROVIDER_ID,
+    load_provider_manifest,
+    load_tier_specs,
+    ping_budget,
+)
 
 try:
     from google import genai
@@ -36,6 +41,20 @@ logger = logging.getLogger("eventmill.framework.llm")
 # QueryHints string values -> SDK enum members (Gemini 3.x).
 _THINKING_LEVELS = {"minimal", "low", "medium", "high"}
 _MEDIA_RESOLUTIONS = {"low", "medium", "high"}
+
+# Stop reasons that mean the text is incomplete. CONTINUATION is a Gemini 4
+# segment limit: google-genai >= 2.30.1 follows it and never returns it.
+_PARTIAL_REASONS = {"MAX_TOKENS", "CONTINUATION"}
+
+# Stop reasons that mean Google withheld the rest of the reply.
+_REFUSED_REPLY_REASONS = {
+    "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
+    "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION",
+}
+# Codes Google documents for a block returned as an HTTP 400.
+_BLOCK_ERROR_CODES = ("prohibited_content", "jailbreak", "blocklist", "safety")
+# Block codes that say a prompt was blocked without saying why.
+_UNEXPLAINED_BLOCKS = {"OTHER", "BLOCKED_REASON_UNSPECIFIED"}
 
 # A 404 in status position, not a "404" anywhere in the message — request ids,
 # byte offsets and echoed log lines all contain those, and a false positive
@@ -52,14 +71,18 @@ def _build_config(
     system_context: str | None,
     max_tokens: int,
     hints: QueryHints | None = None,
+    default_level: str | None = None,
 ) -> Any:
     """Build a GenerateContentConfig from max_tokens, system context, and hints.
 
     Shared by the text, multimodal, and document paths so the Gemini 3.x
     controls are applied consistently rather than in three places.
 
-    Unset hints leave the provider default in place. Note that Gemini 3.x
-    deprecates temperature/top_p/top_k — this deliberately sets none of them.
+    A call that names no thinking level gets default_level; with neither, the
+    provider default stands. Gemini Helium's own default is "high", which costs
+    more and can spend a small max_tokens before the reply starts. Note that
+    Gemini 3.x deprecates temperature/top_p/top_k — this deliberately sets none
+    of them.
     """
     config = genai_types.GenerateContentConfig(
         max_output_tokens=max_tokens,
@@ -78,12 +101,13 @@ def _build_config(
         config.system_instruction = system_context
 
     if hints is None:
-        return config
+        hints = QueryHints()
 
     # Deep reasoning implies maximum thinking unless the caller was explicit.
     level = hints.thinking_level
     if level is None and hints.needs_reasoning:
         level = "high"
+    level = level or default_level
     if level:
         if level in _THINKING_LEVELS:
             # Both fields are enum-typed in the SDK. Passing the string works by
@@ -105,6 +129,61 @@ def _build_config(
             logger.warning("Ignoring unknown media_resolution %r", res)
 
     return config
+
+
+class _Refused(Exception):
+    """Google answered, and the answer was a block rather than a reply."""
+
+    def __init__(self, refusal: LLMRefusal, usage: dict[str, int] | None,
+                 served: str | None):
+        super().__init__(
+            f"provider refused the {refusal.stage} (reason={refusal.reason})"
+        )
+        self.refusal = refusal
+        self.usage = usage
+        self.served = served
+
+
+def _name(value: Any) -> str:
+    return str(getattr(value, "name", None) or value)
+
+
+def _refusal(response: Any) -> LLMRefusal | None:
+    """The block Google reported, or None when it answered.
+
+    A blocked prompt raises nothing: it returns no candidates and empty text,
+    with the reason only in prompt_feedback.
+    """
+    feedback = getattr(response, "prompt_feedback", None)
+    block = getattr(feedback, "block_reason", None)
+    if block:
+        stage, reason = "prompt", _name(block)
+        message = getattr(feedback, "block_reason_message", None)
+        ratings = getattr(feedback, "safety_ratings", None)
+    else:
+        reason = _finish_reason(response)
+        if reason not in _REFUSED_REPLY_REASONS:
+            return None
+        stage = "reply"
+        candidate = response.candidates[0]
+        message = getattr(candidate, "finish_message", None)
+        ratings = getattr(candidate, "safety_ratings", None)
+    return LLMRefusal(
+        stage=stage,
+        reason=reason,
+        message=message or None,
+        categories=tuple(
+            _name(r.category) for r in ratings or [] if getattr(r, "blocked", None)
+        ),
+        explained=bool(message) or reason not in _UNEXPLAINED_BLOCKS,
+        request_id=getattr(response, "response_id", None),
+    )
+
+
+def _raise_if_refused(response: Any) -> None:
+    refusal = _refusal(response)
+    if refusal:
+        raise _Refused(refusal, _usage(response), _model_version(response))
 
 
 def _finish_reason(response: Any) -> str | None:
@@ -163,7 +242,7 @@ class GeminiClient:
 
     def __init__(
         self,
-        model_id: str = "gemini-3.8-flash",
+        model_id: str = "gemini-helium",
         transport: str = "stdio",
         endpoint: str | None = None,
         max_retries: int = 3,
@@ -272,6 +351,11 @@ class GeminiClient:
         substitute._total_tokens_used = self._total_tokens_used
         return substitute
 
+    def _default_level(self) -> str | None:
+        """Thinking level for a call that names none, from the manifest."""
+        manifest = load_provider_manifest(self.provider_id) or {}
+        return (manifest.get("output_budget") or {}).get("default_thinking_level")
+
     def supports(self, capability: str) -> bool:
         """Whether this model's tier declares a provider capability token.
 
@@ -322,7 +406,7 @@ class GeminiClient:
                 error_kind=self.classify_error(str(e)),
             )
 
-        # Listings are fully-qualified ("models/gemini-3.8-flash").
+        # Listings are fully-qualified ("models/gemini-helium").
         visible = any(n.split("/")[-1] == self.model_id for n in listed)
 
         max_tokens, level = ping_budget(self.tier or "light", self.provider_id)
@@ -364,7 +448,7 @@ class GeminiClient:
         """Return True for transient API errors that warrant a retry.
         Quota exhaustion is excluded — it will not recover within the retry window.
         """
-        if GeminiClient._is_quota_exhausted(exc):
+        if isinstance(exc, _Refused) or GeminiClient._is_quota_exhausted(exc):
             return False
         msg = str(exc)
         # Google emits the screaming-snake form ("504 DEADLINE_EXCEEDED"), never
@@ -408,7 +492,7 @@ class GeminiClient:
             "DeadlineExceeded", "Timeout", "timed out",
         )):
             return "transient"
-        if "safety" in lowered or "blocked" in lowered:
+        if "blocked" in lowered or any(c in lowered for c in _BLOCK_ERROR_CODES):
             return "content_filtered"
         if "invalid_argument" in lowered or "400" in error:
             return "bad_request"
@@ -416,11 +500,32 @@ class GeminiClient:
 
     def _failure(self, error: str, **kw: Any) -> LLMResponse:
         """Build a classified failure response."""
+        kind = self.classify_error(error)
+        if kind == "content_filtered":
+            code = next((c for c in _BLOCK_ERROR_CODES if c in error.lower()), None)
+            kw["refusal"] = LLMRefusal(
+                stage="prompt", reason=code, message=error, explained=bool(code),
+            )
         return LLMResponse(
             ok=False,
             error=error,
-            error_kind=self.classify_error(error),
+            error_kind=kind,
             provider_id=self.provider_id,
+            **kw,
+        )
+
+    def _refused(self, exc: _Refused, **kw: Any) -> LLMResponse:
+        """Build the response for a block, keeping Google's reason."""
+        return LLMResponse(
+            ok=False,
+            error=str(exc),
+            error_kind="content_filtered",
+            refusal=exc.refusal,
+            model_used=self.model_id,
+            model_version=exc.served,
+            provider_id=self.provider_id,
+            token_usage=exc.usage,
+            finish_reason=exc.refusal.reason,
             **kw,
         )
 
@@ -476,8 +581,10 @@ class GeminiClient:
                 provider_id=self.provider_id,
                 token_usage=usage,
                 finish_reason=reason,
-                truncated=reason == "MAX_TOKENS",
+                truncated=reason in _PARTIAL_REASONS,
             )
+        except _Refused as e:
+            return self._refused(e)
         except Exception as e:
             if self._is_quota_exhausted(e):
                 logger.debug(
@@ -538,6 +645,8 @@ class GeminiClient:
                 provider_id=self.provider_id,
                 token_usage={"prompt_tokens": 0, "completion_tokens": 0},
             )
+        except _Refused as e:
+            return self._refused(e)
         except Exception as e:
             if self._is_quota_exhausted(e):
                 logger.debug(
@@ -599,7 +708,9 @@ class GeminiClient:
 
             parts.append(prompt)
 
-            config = _build_config(system_context, max_tokens, hints)
+            config = _build_config(
+                system_context, max_tokens, hints, self._default_level(),
+            )
 
             last_exc: Exception | None = None
             for attempt in range(self.max_retries + 1):
@@ -612,8 +723,9 @@ class GeminiClient:
                     usage = _usage(response)
                     if usage:
                         self._total_tokens_used += usage["total_tokens"]
+                    _raise_if_refused(response)
                     reason = _finish_reason(response)
-                    if reason == "MAX_TOKENS":
+                    if reason in _PARTIAL_REASONS:
                         logger.warning(
                             "Document reply hit the %d-token output cap on %s "
                             "(%s thinking tokens spent) — the text is partial",
@@ -629,7 +741,7 @@ class GeminiClient:
                         transport_path=transport_path,
                         token_usage=usage,
                         finish_reason=reason,
-                        truncated=reason == "MAX_TOKENS",
+                        truncated=reason in _PARTIAL_REASONS,
                     )
                 except Exception as exc:
                     if attempt < self.max_retries and self._is_retriable(exc):
@@ -645,6 +757,8 @@ class GeminiClient:
                         raise
             raise last_exc  # type: ignore[misc]
 
+        except _Refused as e:
+            return self._refused(e, transport_path=transport_path)
         except Exception as e:
             logger.error("Document query failed: %s", e)
             return self._failure(str(e), model_used=self.model_id)
@@ -666,7 +780,9 @@ class GeminiClient:
         if self._genai_client is None:
             raise RuntimeError("Client not initialised — call connect() first")
 
-        config = _build_config(system_context, max_tokens, hints)
+        config = _build_config(
+            system_context, max_tokens, hints, self._default_level(),
+        )
 
         last_exc: Exception | None = None
         for attempt in range(self.max_retries + 1):
@@ -681,7 +797,8 @@ class GeminiClient:
                 usage = _usage(response)
                 if usage:
                     self._total_tokens_used += usage["total_tokens"]
-                if reason == "MAX_TOKENS":
+                _raise_if_refused(response)
+                if reason in _PARTIAL_REASONS:
                     logger.warning(
                         "Reply hit the %d-token output cap on %s (%s thinking "
                         "tokens spent) — the text is partial",
@@ -730,7 +847,9 @@ class GeminiClient:
         mime_map = {"jpeg": "image/jpeg", "jpg": "image/jpeg", "png": "image/png"}
         mime_type = mime_map.get(image_format.lower(), f"image/{image_format}")
 
-        config = _build_config(system_context, max_tokens, hints)
+        config = _build_config(
+            system_context, max_tokens, hints, self._default_level(),
+        )
 
         contents = [
             prompt,
@@ -745,6 +864,7 @@ class GeminiClient:
                     contents=contents,
                     config=config,
                 )
+                _raise_if_refused(response)
                 return response.text or "", _model_version(response)
             except Exception as exc:
                 if self._is_quota_exhausted(exc):

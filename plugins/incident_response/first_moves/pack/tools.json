@@ -1,6 +1,10 @@
 {
   "_about": "What the SOC can query and what it may do. Each action is also a capability: accepted_evidence and accepted_verdicts say what evidence may justify it, criteria and stops say when it fits and what it actually prevents. Demo values from the incident assist design (sections 7 and 11). Replace during prep.",
   "reviewed": "2026-12-13",
+  "_alert_sources": "Your own log sources and the evidence each gives: host_internal (written by the host itself), network_observed, or externally_influenced (an outsider can cause it). match is compared with the alert's source label, whole words. Known products need no entry.",
+  "alert_sources": [
+    {"match": "LLM gateway log", "evidence": "network_observed"}
+  ],
   "query_tools": [
     {
       "tool_id": "defender_xdr",
@@ -66,7 +70,7 @@
     "revoke_account": {
       "label": "Revoke account or credential",
       "scope": "account",
-      "accepted_evidence": ["host_internal", "network_observed"],
+      "accepted_evidence": ["host_internal", "network_observed", "identity_confirmed"],
       "accepted_verdicts": ["intrusion"],
       "criteria": "An account or credential was used by the attacker, or is readable on a host the attacker controls",
       "stops": "Further use of that credential; dependent applications may fail",

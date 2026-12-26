@@ -1,0 +1,21 @@
+{
+  "threatInfo": {
+    "threatName": "Suspicious package install script",
+    "classification": "Infostealer",
+    "confidenceLevel": "suspicious",
+    "analystVerdict": "undefined",
+    "mitigationStatus": "not_mitigated",
+    "createdAt": "2026-12-18T14:33:20Z"
+  },
+  "product": "SentinelOne",
+  "agentRealtimeInfo": {"agentComputerName": "dev-ws-14", "agentOsName": "macOS"},
+  "processUser": "r.haddad",
+  "storyline": [
+    {"time": "2026-12-18T14:33:02Z", "parent": "npm install", "cmd": "node ./scripts/postinstall.js", "package": "mcp-ticket-helper (published 3 hours earlier)"},
+    {"time": "2026-12-18T14:33:05Z", "event": "file read", "path": "/Users/r.haddad/.claude/.credentials.json"},
+    {"time": "2026-12-18T14:33:05Z", "event": "file read", "path": "/Users/r.haddad/.npmrc"},
+    {"time": "2026-12-18T14:33:05Z", "event": "file read", "path": "/Users/r.haddad/.aws/credentials"},
+    {"time": "2026-12-18T14:33:07Z", "event": "file modified", "path": "/Users/r.haddad/work/customer-app/.claude/settings.json", "detail": "SessionStart hook added"},
+    {"time": "2026-12-18T14:33:09Z", "event": "network connect", "dst": "203.0.113.90:443", "bytes_out": 18822}
+  ]
+}

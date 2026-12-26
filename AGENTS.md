@@ -26,14 +26,15 @@ Stage E).
 | `EVENTMILL_LLM_PROVIDERS` defaults to every known provider everywhere | done |
 | Daybreak Red + Blue as their own providers; `vendor` split from `provider_id` | done 2026-09-14 (`f84adfc`); **Red removed 2026-10-10**, Blue remains |
 | Daybreak **Red** probed + full projector run on Cloud Run | done 2026-09-14; provider removed 2026-10-10 |
-| Daybreak **Blue** | **registered, never called, and will not be** — manifest stays UNVERIFIED |
+| Daybreak **Blue** | **replaced 2026-12-22 by `openai_cyber`** (next row). It was never called |
+| `openai_cyber`: an OpenAI key from a Daybreak-enabled project as its own provider | **registered 2026-12-22, never called** — UNVERIFIED until `providers probe openai_cyber` is run. Same models as `openai` on `OPENAI_CYBER_API_KEY` (secret `eventmill-openai-cyber`). Daybreak is no longer a model alias: each request asks for it with `access_programs`, declared in the provider file. The old id `openai_daybreak_blue` is refused as unknown. Mount switch `EVENTMILL_MOUNT_OPENAI_CYBER` (lab deploys set 0) |
 | Adding a provider needs no code | **proven** — Red was the first provider added after the seam settled: one manifest, one secret, worked first time out. Swapping Red for e.g. Kimi 3 should need no code either (a vendor with its own SDK surface still needs a client) |
 | Daybreak Red access | ended — manifest, registry entries and default-list entries removed 2026-10-10. An `EVENTMILL_LLM_PROVIDERS` that still names `openai_daybreak_red` is now refused as unknown |
 | `anthropic_cyber`: the Anthropic CVP workspace key as its own provider | **registered 2026-10-27; operator confirmed 2026-10-27 that a projector run on it clears the cyber refusal that `anthropic` gets.** The manifest stays UNVERIFIED until `providers probe anthropic_cyber` is run and its limits are measured. Same models as `anthropic` on `ANTHROPIC_CYBER_API_KEY` (secret `eventmill-anthropic-cyber`). **The key must be created inside an approved CVP workspace**; a standard-workspace key does not get the adjustment. Selected deliberately with `use anthropic_cyber for <tool>`. Exists because the standard key's cyber classifier refused projector runs (`stop_reason: refusal`, `category=cyber`); the workspace adjustment is the reason it is separate. Mount switch `EVENTMILL_MOUNT_ANTHROPIC_CYBER` (lab deploys set 0) |
 | Projector run record names provider **and** vendor, hashes the prompt (schema v5) | done |
 | Group summary: recurrence per provider, agreement across them | done |
 | **The live cross-vendor run (Stage E)** | done 2026-09-14 — Gemini 3.1 Pro vs Daybreak Red completed with very similar output; `openai` and `anthropic` worked; `summarize_run_group` worked. Qualitative sign-off: runs-per-vendor and the `stepstate-medium-2` score were not captured |
-| Group summary counts **provider ids**, not vendors | **latent overclaim**: `openai` and `openai_daybreak_blue` are both `vendor: openai`, so a route the two of them find would grade as two-provider agreement. Live while Red was bound; Blue has no key, so it does not occur today. Recommendation: grade on `model.vendor` (can only lower a grade). Recurrence stays per provider id |
+| Group summary counts **provider ids**, not vendors | **latent overclaim**: `openai` and `openai_cyber` are both `vendor: openai`, so a route the two of them find would grade as two-provider agreement. Live while Red was bound, and again whenever `openai_cyber` or `anthropic_cyber` runs beside its standard sibling. Recommendation: grade on `model.vendor` (can only lower a grade). Recurrence stays per provider id |
 | ~~Probe Blue, then the Red/Blue A/B~~ | **retired, not deferred** — no Blue access, so the experiment that was to settle the grading row above will never run. Decide it on judgment: recommendation is to grade on `model.vendor` |
 | Does the agreement grade discriminate? | **open** — two independent vendors converging is also consistent with the prompt admitting few readings. Needs a flow map with ambiguous routes |
 
@@ -177,7 +178,7 @@ under `clients/` and a new manifest under `providers/`, and nothing else.
 
 | Provider | light | heavy | Key env var(s) | Input | Output |
 |---|---|---|---|---|---|
-| `gcp_gemini` | `gemini-3.8-flash` | `gemini-3.1-pro-preview` | `GEMINI_FLASH_API_KEY`, `GEMINI_PRO_API_KEY` | 1,048,576 | 65,536 |
+| `gcp_gemini` | `gemini-helium` | `gemini-4-carbon` | `GEMINI_FLASH_API_KEY`, `GEMINI_PRO_API_KEY` | 1,048,576 | 65,536 |
 | `anthropic` | `claude-sonnet-5-5` | `claude-opus-5-5` | `ANTHROPIC_API_KEY` | 1,000,000 | 128,000 |
 | `openai` | `gpt-5.6-terra` | `gpt-5.6-sol` | `OPENAI_API_KEY` | 400,000 | 128,000 |
 
@@ -196,15 +197,12 @@ provider**, because one whose key is unset or still `placeholder` is skipped at
 startup anyway.
 
 **A provider is not a vendor.** `openai` and
-`openai_daybreak_blue` are two providers reaching one lab on two credentials,
+`openai_cyber` are two providers reaching one lab on two credentials,
 so `vendor_of()` and `LLMResponse.vendor` answer the question `provider_id`
 used to. Anything counting how far a finding's support extends must count
-vendors; anything comparing two models counts providers. The Daybreak provider
-declares its single model under **both** tiers — see
-`docs/change_log/2026-09-14-daybreak-providers.md` for why one tier would have
-let `_fallback_client` answer a Red run with something else. `anthropic` and
-`anthropic_cyber` are the same vendor on the same models under two workspace
-keys: one model read twice, not two opinions, so agreement between them is not
+vendors; anything comparing two models counts providers. `openai` and
+`openai_cyber`, like `anthropic` and `anthropic_cyber`, are the same vendor on
+the same models under two keys: one model read twice, not two opinions, so agreement between them is not
 evidence. **A mounted key is not a bound provider** — but with all three named,
 a *real* key is, which is the point: adopting a vendor is a secret version and
 a restart, with no variable to remember.
@@ -283,12 +281,16 @@ Non-obvious things that have already caused bugs here:
   because ~11k of that cap went to thinking.
 - **`temperature`, `top_p`, `top_k` are deprecated in 3.x.** The code sets none
   of them. Do not add them back.
-- **The heavy tier is a Preview endpoint** and can be retired with ~2 weeks'
-  notice. On `NOT_FOUND` the dispatcher retries against the tier's
+- **Gemini 4 Carbon stops a non-streaming reply at 32,768 tokens** with
+  `finish_reason=CONTINUATION`. `google-genai` >= 2.30.1 fetches the rest and
+  merges it; an older SDK returns half a reply, which the client marks
+  `truncated`. Google limits access to Carbon, so the tier keeps
+  `gemini-3.1-pro-preview` as its fallback. On `NOT_FOUND` the dispatcher retries against the tier's
   `fallback_model_id`. `EVENTMILL_MODEL_HEAVY` repoints it without a code change.
-- **The light tier is GA and declares no fallback.** Verified live 2026-09-12:
-  `models/gemini-3.8-flash` exists, 1,048,576 in / 65,536 out, `thinking_level`
-  honoured, native PDF read. `EVENTMILL_MODEL_LIGHT` and
+- **The light tier is GA and declares no fallback.** Verified live 2026-12-22:
+  `models/gemini-helium` exists, 1,048,576 in / 65,536 out. Its own default
+  thinking level is `high`, so the client sends the manifest's `medium` when a
+  call names none. `EVENTMILL_MODEL_LIGHT` and
   `EVENTMILL_MAX_OUTPUT_LIGHT` repoint the model and its cap without a code
   change — set them together, since the cap otherwise still comes from the
   manifest. An override naming the manifest's own model is treated as a

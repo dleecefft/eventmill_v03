@@ -41,10 +41,15 @@ import os
 import time
 from typing import Any
 
-from ...plugins.protocol import LLMResponse, QueryHints
+from ...plugins.protocol import LLMRefusal, LLMResponse, QueryHints
 from ..backends.base import DocumentPart, DocumentUnavailable
 from ..model_client import PROBE_PROMPT, LLMProbeResult, compose_prompt
-from ..providers import accepted_thinking_levels, load_tier_specs, ping_budget
+from ..providers import (
+    accepted_thinking_levels,
+    load_provider_manifest,
+    load_tier_specs,
+    ping_budget,
+)
 
 try:
     import openai
@@ -119,6 +124,30 @@ def _effort(
         )
         return accepted[0]
     return effort
+
+
+def _policy_code(code: Any, message: str) -> str | None:
+    """The provider's code when a failure is a policy block, else None.
+
+    Codes such as cyber_policy and bio_policy arrive on a raised 400 or on a
+    failed response, and otherwise read as a malformed request.
+    """
+    text = str(code or "")
+    if "policy" in text or text == "content_filter":
+        return text
+    lowered = message.lower()
+    if "usage policy" in lowered or "usage policies" in lowered:
+        return text or "usage_policy"
+    return None
+
+
+def _spoken_refusal(response: Any) -> str | None:
+    """Text of a refusal the model wrote in place of an answer."""
+    for item in getattr(response, "output", None) or []:
+        for part in getattr(item, "content", None) or []:
+            if getattr(part, "type", None) == "refusal":
+                return getattr(part, "refusal", None) or "no explanation given"
+    return None
 
 
 def _usage(response: Any) -> dict[str, int] | None:
@@ -365,6 +394,28 @@ class OpenAIClient:
             **kw,
         )
 
+    def _access_programs(self) -> dict[str, str] | None:
+        """Verified-access programs this provider asks for, from its manifest."""
+        manifest = load_provider_manifest(self.provider_id) or {}
+        constraints = manifest.get("request_constraints") or {}
+        return constraints.get("access_programs")
+
+    def _refused(
+        self, stage: str, reason: str | None, message: str | None,
+        request_id: str | None, **kw: Any,
+    ) -> LLMResponse:
+        """Build the response for a refusal, keeping the provider's reason."""
+        return self._failure(
+            f"provider refused the {stage} (reason={reason})",
+            "content_filtered",
+            refusal=LLMRefusal(
+                stage=stage, reason=reason, message=message,
+                explained=bool(message) or bool(reason and "policy" in reason),
+                request_id=request_id,
+            ),
+            **kw,
+        )
+
     # --- Queries ----------------------------------------------------------
 
     def query_text(
@@ -418,9 +469,18 @@ class OpenAIClient:
         Shared by the text and document paths, so a document reply is judged
         by exactly the same failure, filter and truncation rules as text.
         """
+        programs = self._access_programs()
+        if programs:
+            # Not a named parameter in openai 3.13, so it goes in the body.
+            request = {**request, "extra_body": {"access_programs": programs}}
         try:
             response = self._sdk_client.responses.create(**request)
         except Exception as e:
+            code = _policy_code(getattr(e, "code", None), str(e))
+            if code:
+                return self._refused(
+                    "prompt", code, str(e), getattr(e, "request_id", None),
+                )
             kind = self.classify_error(e)
             if kind == "quota":
                 logger.debug(
@@ -434,6 +494,7 @@ class OpenAIClient:
         if usage:
             self._total_tokens_used += usage["total_tokens"]
 
+        request_id = getattr(response, "_request_id", None)
         status = getattr(response, "status", None)
         details = getattr(response, "incomplete_details", None)
         reason = getattr(details, "reason", None) if details else None
@@ -443,14 +504,26 @@ class OpenAIClient:
         if status == "failed":
             err = getattr(response, "error", None)
             message = getattr(err, "message", None) or "provider reported failure"
+            code = _policy_code(getattr(err, "code", None), message)
+            if code:
+                return self._refused(
+                    "prompt", code, message, request_id,
+                    finish_reason=status, token_usage=usage,
+                )
             return self._failure(
                 message, self.classify_error(message),
                 finish_reason=status, token_usage=usage,
             )
         if reason == "content_filter":
-            return self._failure(
-                "provider filtered the response", "content_filtered",
+            return self._refused(
+                "reply", reason, None, request_id,
                 finish_reason=reason, token_usage=usage,
+            )
+        spoken = _spoken_refusal(response)
+        if spoken and not getattr(response, "output_text", None):
+            return self._refused(
+                "reply", "refusal", spoken, request_id,
+                finish_reason="refusal", token_usage=usage,
             )
 
         return LLMResponse(

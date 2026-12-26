@@ -372,6 +372,10 @@ observed seconds-per-page to recalibrate from.
 
 ### Path 2: Chunked text extraction (fallback)
 
+Used after an ordinary failure, never after a refusal. If the provider refuses
+any part of the report, the run stops with `LLM_QUERY_FAILED` and saves nothing;
+see `docs/guides/model_refusals.md`.
+
 Used when native ingestion is unavailable, and for every non-PDF artifact.
 
 1. Text extraction (`pdfplumber` for PDFs)

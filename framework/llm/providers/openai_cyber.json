@@ -1,0 +1,125 @@
+{
+  "provider_id": "openai_cyber",
+  "vendor": "openai",
+  "display_name": "OpenAI GPT (Daybreak project)",
+  "verified_access": {
+    "active": true,
+    "program": "Daybreak Trusted Access",
+    "url": "https://help.openai.com/en/articles/20001259",
+    "cyber_reasons": [
+      "cyber_policy"
+    ]
+  },
+  "_verified": "UNVERIFIED — this provider has never been called. Its key MUST come from an API project where an organisation owner has enabled Daybreak; the request field below asks for that access and OpenAI answers 403 access_program_not_enabled without it. Limits are inherited from openai.json, measured there on the same model ids. Run 'providers probe openai_cyber' before reading any of it as measured; a working 'openai' key is not evidence that this one is entitled.",
+  "_vendor_note": "A separate provider id, not a tier of 'openai'. It reaches the same models on a different key, so it binds, routes and is attributed independently — but it is the same vendor, which is what 'vendor' above records. Anything reasoning about how far a finding's support extends must count vendors, not provider ids, or one lab's two keys read as two independent opinions.",
+  "tiers": {
+    "light": {
+      "model_id": "gpt-5.6-terra",
+      "display_name": "GPT-5.6 Terra",
+      "fallback_model_id": "",
+      "api_key_env": "OPENAI_CYBER_API_KEY",
+      "max_output_tokens": 128000,
+      "max_context_tokens": 400000,
+      "cost_tier": "low",
+      "thinking_levels": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": [
+        "text",
+        "multimodal_image",
+        "native_pdf",
+        "structured_output",
+        "function_calling"
+      ],
+      "_note": "Same models as openai.json on purpose, so a refusal on one and an answer on the other is down to the access and not the model. OpenAI's Daybreak guide lists both gpt-5.6-terra and gpt-5.6-sol for daybreak_blue (read 2026-12-22), and gpt-6-sol as well: set EVENTMILL_MODEL_OPENAI_CYBER_HEAVY to try it."
+    },
+    "heavy": {
+      "model_id": "gpt-5.6-sol",
+      "display_name": "GPT-5.6 Sol",
+      "fallback_model_id": "gpt-5.6-terra",
+      "_fallback_note": "Unversioned aliases; the response reports a dated build (gpt-5.6-sol -> gpt-5.6-sol), so a provider-side version change is only visible through model_version on the response.",
+      "api_key_env": "OPENAI_CYBER_API_KEY",
+      "max_output_tokens": 128000,
+      "max_context_tokens": 400000,
+      "cost_tier": "high",
+      "thinking_levels": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "capabilities": [
+        "text",
+        "multimodal_image",
+        "native_pdf",
+        "structured_output",
+        "function_calling",
+        "deep_reasoning"
+      ]
+    }
+  },
+  "request_constraints": {
+    "_note": "Inherited from openai.json: same models, same Responses API.",
+    "sampling_params": false,
+    "reasoning_effort_minimal": false,
+    "store": false,
+    "_store_note": "store=false is sent on every request. This platform handles incident data, so a no-retention posture is a declared property of the client, not an incidental default.",
+    "access_programs": {
+      "cyber": "daybreak_blue"
+    },
+    "_access_programs_note": "Sent with every request. https://developers.openai.com/api/docs/guides/daybreak, read 2026-12-22. Without it these models apply standard safeguards even on an approved project."
+  },
+  "file_handling": {
+    "application/pdf": {
+      "max_pages": 600,
+      "max_size_mb": 50,
+      "tokens_per_page": 605,
+      "tokens_per_page_by_resolution": {
+        "low": 603,
+        "medium": 605,
+        "high": 605
+      },
+      "default_media_resolution": "medium",
+      "ingestion_paths": [
+        "inline_bytes"
+      ],
+      "preferred_ingestion": "inline_bytes",
+      "_verified": "Inherited from openai.json, measured 2026-09-24 on gpt-5.6-terra and gpt-5.6-sol. Not measured on this key.",
+      "_note": "Inline only, never the Files API: an upload is retained provider-side until deleted, which would undo store=false. No gs_uri path: this provider cannot read a GCS URI, so the dispatcher reads the bytes first (no remote_uri_gs capability)."
+    }
+  },
+  "output_budget": {
+    "_note": "Reasoning tokens are completion tokens and come out of max_completion_tokens — measured: at a 64-token cap gpt-5-mini spent all 64 on reasoning and returned empty content with finish_reason 'length'. Sizing a reply against the full cap truncates it. max_completion_tokens is a ceiling, not a charge, so reserving generously costs nothing unless spent.",
+    "default_thinking_level": "medium",
+    "thinking_reserve_tokens": {
+      "low": 4096,
+      "medium": 16384,
+      "high": 32768
+    }
+  },
+  "document_strategies": {
+    "application/pdf": "native",
+    "application/json": "extract_text",
+    "text/csv": "extract_text",
+    "text/plain": "extract_text",
+    "text/html": "extract_text",
+    "default": "extract_and_chunk"
+  },
+  "pricing": {
+    "_note": "USD per 1M tokens at the standard (not batch, not cached) rate. Read only for the per-turn cost estimate in the test log ('testlog on'); it is an estimate, not billing data. Output is billed on everything the model generated, thinking included. A model with no entry here is logged with cost null.",
+    "as_of": "2026-12-20",
+    "source": "https://developers.openai.com/api/docs/pricing and the GPT-5.6 announcement; OpenAI's pricing page lists no separate Daybreak rate for these models (read 2026-12-22)",
+    "models": {
+      "gpt-5.6-terra": {
+        "input_per_mtok": 2.0,
+        "output_per_mtok": 12.0
+      },
+      "gpt-5.6-sol": {
+        "input_per_mtok": 5.0,
+        "output_per_mtok": 30.0,
+        "note": "List price. OpenAI showed a $4 / $20 promotional rate through at least 2026-11-21; whether it still applies is unconfirmed, so this may overstate."
+      }
+    }
+  }
+}

@@ -407,3 +407,25 @@ class TestRerunAndRegression:
         assert summary["coverage_unit"] == "lines"
         assert "source" not in result.result["report_metadata"]
         assert all(c["max_tokens"] == 4096 for c in llm.text_calls)
+
+
+class TestRefusal:
+    def test_a_refused_page_stops_without_a_second_send(self, run, monkeypatch):
+        from framework.plugins.protocol import LLMRefusal, LLMResponse
+
+        llm = _TextLLM()
+        sent = []
+
+        def refuse(**kw):
+            sent.append(kw)
+            return LLMResponse(
+                ok=False, error="refused", error_kind="content_filtered",
+                refusal=LLMRefusal(stage="prompt", reason="OTHER"),
+            )
+
+        monkeypatch.setattr(llm, "query_text", refuse)
+        result = run(_doc(PAGE.encode("utf-8")), llm)
+        assert result.ok is False
+        assert result.error_code == "LLM_QUERY_FAILED"
+        assert len(sent) == 1
+        assert "refused the report" in result.message

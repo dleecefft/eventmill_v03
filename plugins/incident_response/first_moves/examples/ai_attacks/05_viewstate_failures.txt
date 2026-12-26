@@ -1,0 +1,14 @@
+Splunk notable: Burst of ASP.NET ViewState verification failures
+urgency=medium
+search window: 2026-12-16 22:10:00 to 22:15:00 UTC
+index=wineventlog sourcetype="XmlWinEventLog" LogName=Application SourceName="ASP.NET 4.0.30319.0" EventCode=1316
+host=dealer-iis-01 count=38 distinct_client_addresses=11
+sample:
+  Event code: 4009
+  Event message: Viewstate verification failed. Reason: The viewstate supplied failed integrity check.
+  Request path: /Login.aspx
+  User host address: 198.51.100.140
+  Process name: w3wp.exe
+  Account name: IIS APPPOOL\DealerPortal
+context: EventCode 1316 count for this host over the previous 30 days = 2
+context: change CHG-20418 "patch IIS and rotate machineKey, dealer portal" closed 2026-12-14 09:30 UTC

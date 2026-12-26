@@ -43,6 +43,10 @@ cross-provider fallback is forbidden by design. Every exported summary is
 stamped with the provider and model that answered, so two runs under different
 vendors can be compared afterwards.
 
+If the provider refuses any part of the report, the run stops with
+`LLM_QUERY_FAILED`. The report is not sent again as extracted text; see
+`docs/guides/model_refusals.md`.
+
 ## Common Bucket Structure
 
 ```

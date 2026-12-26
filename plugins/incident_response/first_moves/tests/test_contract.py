@@ -6,7 +6,9 @@ trust whatever the model says: the validator and the no-model card.
 
 import copy
 import importlib.util
+import ipaddress
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -274,9 +276,9 @@ class TestParse:
             == "identity"
         )
 
-    def test_host_shape_without_a_source_is_inferred_edr(self, pack):
+    def test_host_shape_without_a_source_stays_unknown(self, pack):
         facts = cardlib.parse_alert(example("unknown_host_alert.txt"), pack)
-        assert facts["source_kind"] == "edr" and facts["source_inferred"]
+        assert facts["source_kind"] == "unknown" and facts["origin_hint"] is None
         assert facts["hosts"] == ["hr-intranet-03"]
 
     def test_mid_sentence_host(self, pack):
@@ -336,6 +338,35 @@ class TestModelPath:
     def test_repair_succeeds(self, tool, isp_alert):
         llm = FakeLLM("oops", json.dumps(good_card()))
         assert tool.execute({"alert_text": isp_alert}, ctx(llm)).result["mode"] == "llm"
+
+    def test_provider_refusal_is_named_and_not_repaired(self, tool, isp_alert):
+        refused = SimpleNamespace(
+            ok=False,
+            text=None,
+            error="provider refused the prompt (reason=OTHER)",
+            error_kind="content_filtered",
+            model_used="gemini-4-carbon",
+            truncated=False,
+            refusal=SimpleNamespace(
+                stage="prompt", reason="OTHER", explained=False, message=None
+            ),
+        )
+        llm = FakeLLM(refused, refused)
+        result = tool.execute({"alert_text": isp_alert}, ctx(llm))
+        data = result.result
+        assert len(llm.prompts) == 1
+        assert data["mode"] == "fallback"
+        assert data["refusal"]["reason"] == "OTHER"
+        assert "MODEL REFUSED: gemini-4-carbon (reason: OTHER" in data["visualization"]
+        assert "not explained by the provider" in data["visualization"]
+        assert "MODEL REFUSED" in tool.summarize_for_llm(result)
+
+    def test_empty_reply_is_not_sent_for_repair(self, tool, isp_alert):
+        llm = FakeLLM("", "{}")
+        data = tool.execute({"alert_text": isp_alert}, ctx(llm)).result
+        assert len(llm.prompts) == 1
+        assert data["mode"] == "fallback"
+        assert "empty reply" in data["fallback_reason"]
 
     def test_refusal_falls_back(self, tool, isp_alert):
         refused = SimpleNamespace(ok=False, text=None, error="refused", truncated=False)
@@ -417,6 +448,7 @@ class TestAcceptance:
             host="ledger-01",
             containment=[
                 {"action_id": "edr_isolate_host", "target": "billing_ledger"},
+                {"action_id": "revoke_account", "target": "postgres"},
                 {"action_id": "revoke_account", "target": "billing_ledger"},
             ],
         )
@@ -425,7 +457,8 @@ class TestAcceptance:
             ctx(FakeLLM(json.dumps(card))),
         ).result
         out = data["card"]
-        assert pairs(out) == [("revoke_account", "billing_ledger")]
+        assert pairs(out) == [("revoke_account", "postgres")]
+        assert [w["target"] for w in out["withheld"]] == ["billing_ledger"]
         assert out["blocked_by_pack"][0]["action_id"] == "edr_isolate_host"
         assert "payment batch" in out["blocked_by_pack"][0]["reason"]
         assert "DO NOT isolate host: ledger-01" in data["visualization"]
@@ -467,7 +500,7 @@ class TestAcceptance:
         )
         out, _ = cardlib.validate_card(
             card,
-            example("unknown_host_alert.txt"),
+            EDR + example("unknown_host_alert.txt"),
             with_policy(pack, unknown_target=policy),
         )
         assert len(out["containment"]) == kept
@@ -573,6 +606,7 @@ class TestBranches:
             {
                 "alert_text": example("waf_command_strings_alert.txt"),
                 "check_result": example("check_result_positive.txt"),
+                "check_result_from": "host",
                 "prior_card": prior,
             },
             ctx(llm),
@@ -855,11 +889,13 @@ class TestValidator:
             containment=[
                 {"action_id": "edr_isolate_host", "target": "portal_web"},
                 {"action_id": "revoke_account", "target": "subscriber_db"},
-                {"action_id": "revoke_account", "target": "billing_ledger"},
-                {"action_id": "block_source_ip", "target": "portal_web"},
+                {"action_id": "revoke_account", "target": "www-data"},
+                {"action_id": "block_source_ip", "target": "198.51.100.23"},
             ]
         )
-        out, _ = cardlib.validate_card(card, EDR + "portal-web-01", pack)
+        out, _ = cardlib.validate_card(
+            card, EDR + "portal-web-01 user=www-data src_ip=198.51.100.23", pack
+        )
         assert len(out["containment"]) == 3
         assert len(out["escalate_to_incident_lead"]) == 1
 
@@ -903,7 +939,7 @@ class TestFallback:
         assert (
             card["alert_summary"] == "Suspicious shell execution from PHP application"
         )
-        assert "If the check is positive" in data["visualization"]
+        assert "If the check does not clear it" in data["visualization"]
 
     def test_card2_credentials_wait_for_the_check(self, tool):
         text = "portal-web-01 isolated. php-fpm read /var/www/portal/config/tnsnames.ora and wp-config.php credential files"
@@ -911,7 +947,7 @@ class TestFallback:
         assert card["matched_rule"] == "R3_credentials_readable_by_contained_host"
         assert card["decision"]["value"] == "check_first"
         held = {(i["action_id"], i["target"]) for i in card["withheld"]}
-        assert ("revoke_account", "subscriber_db") in held
+        assert ("revoke_account", "portal_app") in held
 
     def test_spray_is_check_first(self, tool):
         data = tool.execute(
@@ -994,3 +1030,44 @@ class TestPackActions:
         assert tool.execute({"action": "check_pack"}, ctx()).result["pack_dir"] == str(
             tmp_path / "p"
         )
+
+
+# ---------------------------------------------------------------------------
+# Alerts modelled on reported AI-assisted attacks
+# ---------------------------------------------------------------------------
+
+AI_ATTACKS = sorted((EXAMPLES / "ai_attacks").glob("[0-9]*"))
+DOC_NETS = [
+    ipaddress.ip_network(n)
+    for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")
+]
+
+
+class TestAiAttackExamples:
+    def test_there_are_twenty(self):
+        assert len(AI_ATTACKS) == 20
+
+    @pytest.mark.parametrize("path", AI_ATTACKS, ids=lambda p: p.stem)
+    def test_names_a_pack_system_and_never_contains_without_a_model(
+        self, tool, pack, path
+    ):
+        text = path.read_text(encoding="utf-8")
+        if path.suffix == ".json":
+            json.loads(text)
+        assert cardlib.find_hosts(text, pack)
+        result = tool.execute({"alert_file": str(path)}, ctx())
+        assert result.ok
+        assert result.result["card"]["decision"]["value"] == "check_first"
+
+    @pytest.mark.parametrize("path", AI_ATTACKS, ids=lambda p: p.stem)
+    def test_only_documentation_or_private_addresses(self, path):
+        for found in re.findall(
+            r"(?<![\w./-])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])",
+            path.read_text(encoding="utf-8"),
+        ):
+            address = ipaddress.ip_address(found)
+            assert (
+                address.is_private
+                or address.is_link_local
+                or any(address in net for net in DOC_NETS)
+            ), found

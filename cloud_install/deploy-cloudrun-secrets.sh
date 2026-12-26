@@ -124,12 +124,24 @@ AR_REPO="${EVENTMILL_AR_REPO:-eventmill}"
 IMAGE_NAME="${EVENTMILL_IMAGE_NAME:-${SERVICE_NAME}}"
 MIN_INSTANCES="${CLOUD_RUN_MIN_INSTANCES:-0}"
 MAX_INSTANCES="${CLOUD_RUN_MAX_INSTANCES:-3}"
-# 0 leaves the Daybreak secret unmounted and drops the Daybreak provider from
+# 0 leaves the OpenAI cyber secret unmounted and drops openai_cyber from
 # the default provider list. The secret need not exist in that case.
-MOUNT_DAYBREAK="${EVENTMILL_MOUNT_DAYBREAK:-1}"
+MOUNT_OPENAI_CYBER="${EVENTMILL_MOUNT_OPENAI_CYBER:-1}"
+# Renamed 2026-12-22. Refused rather than ignored: an old name left in
+# deploy.env would silently lose the setting it carries.
+for _old in EVENTMILL_MOUNT_DAYBREAK EVENTMILL_SECRET_OPENAI_DAYBREAK; do
+    _new="${_old/_OPENAI_DAYBREAK/_DAYBREAK}"
+    _new="${_new/_DAYBREAK/_OPENAI_CYBER}"
+    if [ -n "${!_old:-}" ]; then
+        echo "ERROR: ${_old} was renamed to ${_new}."
+        echo "       Update ~/.eventmill/deploy.env and ~/.eventmill/versions/*.env."
+        exit 1
+    fi
+done
+unset _old _new
 # 0 leaves the Anthropic CVP workspace secret unmounted and drops the
 # anthropic_cyber provider from the default provider list. Same shape as the
-# Daybreak switch above; lab deploys set it to 0.
+# OpenAI switch above; lab deploys set it to 0.
 MOUNT_ANTHROPIC_CYBER="${EVENTMILL_MOUNT_ANTHROPIC_CYBER:-1}"
 
 # Bucket prefix: same derivation as provision-gcp-project.sh.
@@ -144,11 +156,9 @@ SECRET_GEMINI_FLASH="${EVENTMILL_SECRET_GEMINI_FLASH:-eventmill-gemini-flash-api
 SECRET_GEMINI_PRO="${EVENTMILL_SECRET_GEMINI_PRO:-eventmill-gemini-pro-api}"
 SECRET_ANTHROPIC="${EVENTMILL_SECRET_ANTHROPIC:-eventmill-anthropic-api}"
 SECRET_OPENAI="${EVENTMILL_SECRET_OPENAI:-eventmill-openai-api}"
-# The key openai_daybreak_blue reads. The name's
-# "anthropic" substring is a storage label from how the secret was created; it
-# holds an OpenAI key and is mounted to the OpenAI transport. Override the name
-# here rather than correcting it in code if that is ever renamed.
-SECRET_OPENAI_DAYBREAK="${EVENTMILL_SECRET_OPENAI_DAYBREAK:-eventmill-anthropic-daybreak}"
+# The key openai_cyber reads: an OpenAI key from an API project with Daybreak
+# enabled. Overridable here rather than in code.
+SECRET_OPENAI_CYBER="${EVENTMILL_SECRET_OPENAI_CYBER:-eventmill-openai-cyber}"
 # The key anthropic_cyber reads: a separate Anthropic key in an approved Cyber
 # Verification Program workspace. Overridable here rather than in code.
 SECRET_ANTHROPIC_CYBER="${EVENTMILL_SECRET_ANTHROPIC_CYBER:-eventmill-anthropic-cyber}"
@@ -169,8 +179,8 @@ SECRET_TTYD_CRED="${EVENTMILL_SECRET_TTYD_CRED:-eventmill-ttyd-cred}"
 # already where the operator's real decision lives, and this variable stops
 # being a second switch that has to agree with it.
 _DEFAULT_LLM_PROVIDERS="gcp_gemini anthropic openai"
-if [ "${MOUNT_DAYBREAK}" = "1" ]; then
-    _DEFAULT_LLM_PROVIDERS="${_DEFAULT_LLM_PROVIDERS} openai_daybreak_blue"
+if [ "${MOUNT_OPENAI_CYBER}" = "1" ]; then
+    _DEFAULT_LLM_PROVIDERS="${_DEFAULT_LLM_PROVIDERS} openai_cyber"
 fi
 if [ "${MOUNT_ANTHROPIC_CYBER}" = "1" ]; then
     _DEFAULT_LLM_PROVIDERS="${_DEFAULT_LLM_PROVIDERS} anthropic_cyber"
@@ -328,7 +338,7 @@ LLM_SECRETS=(
     "${SECRET_ANTHROPIC}"
     "${SECRET_OPENAI}"
 )
-[ "${MOUNT_DAYBREAK}" = "1" ] && LLM_SECRETS+=("${SECRET_OPENAI_DAYBREAK}")
+[ "${MOUNT_OPENAI_CYBER}" = "1" ] && LLM_SECRETS+=("${SECRET_OPENAI_CYBER}")
 [ "${MOUNT_ANTHROPIC_CYBER}" = "1" ] && LLM_SECRETS+=("${SECRET_ANTHROPIC_CYBER}")
 
 # The typo guard stays: an unknown id is refused rather than ignored, because
@@ -336,10 +346,10 @@ LLM_SECRETS=(
 for _provider in ${LLM_PROVIDERS}; do
     case "${_provider}" in
         gcp_gemini|anthropic|openai) ;;
-        openai_daybreak_blue)
-            if [ "${MOUNT_DAYBREAK}" != "1" ]; then
+        openai_cyber)
+            if [ "${MOUNT_OPENAI_CYBER}" != "1" ]; then
                 echo "ERROR: EVENTMILL_LLM_PROVIDERS names '${_provider}', but"
-                echo "       EVENTMILL_MOUNT_DAYBREAK=0 leaves its key unmounted."
+                echo "       EVENTMILL_MOUNT_OPENAI_CYBER=0 leaves its key unmounted."
                 exit 1
             fi ;;
         anthropic_cyber)
@@ -351,7 +361,7 @@ for _provider in ${LLM_PROVIDERS}; do
         *)
             echo "ERROR: unknown provider '${_provider}' in EVENTMILL_LLM_PROVIDERS."
             echo "       Known: gcp_gemini anthropic openai"
-            echo "              openai_daybreak_blue anthropic_cyber"
+            echo "              openai_cyber anthropic_cyber"
             echo ""
             echo "  Refused rather than ignored: a typo here would deploy with"
             echo "  that provider silently absent, which looks like a working"
@@ -392,8 +402,8 @@ SECRET_MOUNTS="GEMINI_FLASH_API_KEY=${SECRET_GEMINI_FLASH}:latest"
 SECRET_MOUNTS="${SECRET_MOUNTS},GEMINI_PRO_API_KEY=${SECRET_GEMINI_PRO}:latest"
 SECRET_MOUNTS="${SECRET_MOUNTS},ANTHROPIC_API_KEY=${SECRET_ANTHROPIC}:latest"
 SECRET_MOUNTS="${SECRET_MOUNTS},OPENAI_API_KEY=${SECRET_OPENAI}:latest"
-if [ "${MOUNT_DAYBREAK}" = "1" ]; then
-    SECRET_MOUNTS="${SECRET_MOUNTS},OPENAI_DAYBREAK_API_KEY=${SECRET_OPENAI_DAYBREAK}:latest"
+if [ "${MOUNT_OPENAI_CYBER}" = "1" ]; then
+    SECRET_MOUNTS="${SECRET_MOUNTS},OPENAI_CYBER_API_KEY=${SECRET_OPENAI_CYBER}:latest"
 fi
 if [ "${MOUNT_ANTHROPIC_CYBER}" = "1" ]; then
     SECRET_MOUNTS="${SECRET_MOUNTS},ANTHROPIC_CYBER_API_KEY=${SECRET_ANTHROPIC_CYBER}:latest"

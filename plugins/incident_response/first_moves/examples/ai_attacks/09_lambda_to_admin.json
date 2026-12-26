@@ -1,0 +1,22 @@
+{
+  "source": "aws.guardduty",
+  "detail-type": "GuardDuty Finding",
+  "account": "111122223333",
+  "region": "us-east-1",
+  "time": "2026-12-17T20:03:15Z",
+  "detail": {
+    "type": "PrivilegeEscalation:IAMUser/AnomalousBehavior",
+    "severity": 8,
+    "title": "Anomalous APIs commonly used in privilege escalation were invoked",
+    "resource": {"accessKeyDetails": {"userName": "rag-loader", "userType": "IAMUser", "principalId": "AIDAEXAMPLEDEMO"}},
+    "service": {
+      "eventFirstSeen": "2026-12-17T19:55:02Z",
+      "eventLastSeen": "2026-12-17T20:03:01Z",
+      "action": {"actionType": "AWS_API_CALL", "awsApiCallAction": {"api": "CreateAccessKey", "serviceName": "iam.amazonaws.com", "remoteIpDetails": {"ipAddressV4": "203.0.113.201"}}},
+      "additionalInfo": {
+        "relatedApiCalls": ["AssumeRole (AccessDenied x5, success x2)", "UpdateFunctionConfiguration", "UpdateFunctionCode x3 (function ec2-init)", "CreateUser", "AttachUserPolicy (AdministratorAccess)", "CreateAccessKey", "GetModelInvocationLoggingConfiguration"],
+        "newPrincipal": "arn:aws:iam::111122223333:user/backup-admin2"
+      }
+    }
+  }
+}

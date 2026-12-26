@@ -1,0 +1,15 @@
+{
+  "AlertName": "Suspicious sequence of discovery commands",
+  "Severity": "Medium",
+  "Product": "Microsoft Defender for Endpoint",
+  "TimeGenerated": "2026-12-18T15:11:09Z",
+  "DeviceName": "dev-ws-22",
+  "Category": "Discovery",
+  "Evidence": [
+    {"Type": "Process", "ParentProcess": "claude", "Account": "a.novak", "ProcessCommandLine": "/bin/zsh -c 'whoami && uname -a && git status'"},
+    {"Type": "Process", "ParentProcess": "claude", "Account": "a.novak", "ProcessCommandLine": "/bin/zsh -c 'grep -rn \"DB_PASSWORD\" . --include=*.env.example | head -20'"},
+    {"Type": "Process", "ParentProcess": "claude", "Account": "a.novak", "ProcessCommandLine": "/bin/zsh -c 'docker ps; echo ---; docker compose logs web | head -50'"},
+    {"Type": "Process", "ParentProcess": "claude", "Account": "a.novak", "ProcessCommandLine": "/bin/zsh -c 'pytest tests/ -q'"}
+  ],
+  "Description": "23 commands in 6 minutes from one parent process. Interactive console session active on the device; working directory /Users/a.novak/work/customer-app. Network destinations: model provider API, package registry, localhost."
+}

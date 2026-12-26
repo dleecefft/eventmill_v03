@@ -2012,3 +2012,83 @@ class TestRetiredTechniqueIdsAreCanonicalized:
         assert entry["technique_id"] == "T9999"
         assert entry["mitre_validated"] is False
         assert "non-ATT&CK" in entry["technique_name"]
+
+
+# ---------------------------------------------------------------------------
+# A refused report is not sent again in another form
+# ---------------------------------------------------------------------------
+
+
+def _refused():
+    from framework.plugins.protocol import LLMRefusal, LLMResponse
+
+    return LLMResponse(
+        ok=False, error="provider refused the prompt (reason=OTHER)",
+        error_kind="content_filtered", model_used="gemini-4-carbon",
+        provider_id="gcp_gemini",
+        refusal=LLMRefusal(stage="prompt", reason="OTHER"),
+    )
+
+
+class TestRefusalStopsTheRun:
+    def _run(self, tool_instance, batched_run, llm):
+        return tool_instance.execute(
+            {"artifact_id": "art_dense"}, batched_run["make_context"](llm),
+        )
+
+    def test_refused_pdf_is_not_resent_as_text(
+        self, tool_instance, batched_run, monkeypatch,
+    ):
+        monkeypatch.setattr(
+            _tool_mod, "extract_pdf_page_texts",
+            lambda path, max_pages=50: _dense_pages(2, 3),
+        )
+        llm = _NativeLLM()
+        monkeypatch.setattr(llm, "query_with_document", lambda **kw: _refused())
+        result = self._run(tool_instance, batched_run, llm)
+        assert result.ok is False
+        assert result.error_code == "LLM_QUERY_FAILED"
+        assert llm.text_calls == []
+        assert "gemini-4-carbon refused the PDF (reason: OTHER)" in result.message
+        assert result.details["refusal"]["explained"] is False
+
+    def test_refused_batch_stops_the_remaining_batches(
+        self, tool_instance, batched_run, monkeypatch,
+    ):
+        llm = _NativeLLM()
+        answer = llm.query_with_document
+        seen = []
+
+        def second_refused(**kw):
+            seen.append(kw)
+            return _refused() if len(seen) == 2 else answer(**kw)
+
+        monkeypatch.setattr(llm, "query_with_document", second_refused)
+        result = self._run(tool_instance, batched_run, llm)
+        assert result.ok is False
+        assert len(seen) == 2 and llm.text_calls == []
+        assert "of the PDF" in result.message
+        assert "1 finished model call" in result.message
+        assert not list((batched_run["tmp"] / "artifacts").glob("*_batches_*"))
+
+    def test_refused_text_section_stops_too(
+        self, tool_instance, batched_run, monkeypatch,
+    ):
+        """After an ordinary PDF failure the text path runs; a refusal there
+        must not become a regex-only result that looks like an answer."""
+        llm = _NativeLLM()
+        monkeypatch.setattr(
+            llm, "query_with_document",
+            lambda **kw: _Resp(ok=False, text=None, error="504 DEADLINE_EXCEEDED"),
+        )
+        calls = []
+
+        def refuse(**kw):
+            calls.append(kw)
+            return _refused()
+
+        monkeypatch.setattr(llm, "query_text", refuse)
+        result = self._run(tool_instance, batched_run, llm)
+        assert result.ok is False
+        assert len(calls) == 1
+        assert "text section 1 of" in result.message

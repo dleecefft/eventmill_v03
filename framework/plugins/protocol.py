@@ -67,6 +67,22 @@ class QueryHints:
     thinking_level: str | None = None      # "minimal" | "low" | "medium" | "high"
 
 
+@dataclass(frozen=True)
+class LLMRefusal:
+    """Why a provider declined a request, in the provider's own terms.
+
+    Set on LLMResponse when error_kind is "content_filtered".
+    """
+    stage: str                             # "prompt" (never answered) or "reply" (stopped)
+    reason: str | None = None              # provider's code, verbatim, e.g. "OTHER", "cyber"
+    message: str | None = None             # provider's explanation, when it sent one
+    categories: tuple[str, ...] = ()       # safety categories the provider flagged
+    # False when the provider gave only a catch-all or nothing at all.
+    explained: bool = False
+    # The provider's id for the request, which its support team will ask for.
+    request_id: str | None = None
+
+
 @dataclass
 class LLMResponse:
     """Response from LLM query.
@@ -105,6 +121,8 @@ class LLMResponse:
     # rather than provider ids. Filled by the dispatcher from the provider
     # manifest, so a client does not have to remember to set it.
     vendor: str | None = None
+    # The provider's stated reason, when error_kind is "content_filtered".
+    refusal: LLMRefusal | None = None
 
 
 # ---------------------------------------------------------------------------

@@ -53,7 +53,7 @@ dependencies = [
     # 1 recorded on 1.69.
     #
     # Ceiling at the next major: unbounded is how the skew happened.
-    "google-genai>=2.23.0,<3.0.0",
+    "google-genai>=2.30.1,<3.0.0",
     # Framework, not plugin: the dispatcher's PDF context guard and the
     # shell's artifact registration both need a page count.
     "pypdf>=4.0.0",

@@ -12,6 +12,12 @@ not finished.
 Read newest-first. This index covers the current thread only; older entries are
 self-describing and listed by filename.
 
+## Test log — 2026-12-20
+
+| Date | Entry | What landed |
+|---|---|---|
+| 12-20 | `2026-12-20-test-log-cost-and-turns.md` | `testlog on`: per model call, tokens, estimated cost and time; per turn, the analyst's input and the shell's output, joined by a request ID. Prices in each provider manifest's new `pricing` block. Fake-client tests only; no live call yet |
+
 ## First Moves and versioned deployments — 2026-12-13/17
 
 A paste-in incident assist (`incident_response` pillar, `first_moves` tool),
@@ -21,9 +27,14 @@ and a way to run several branches side by side in one GCP project. Branch
 | Date | Entry | What landed |
 |---|---|---|
 | 12-13 | `2026-12-13-first-moves-incident-response-pillar.md` | New pillar, the `first_moves` tool with a JSON pack and a code validator, and the `alert` command. 12-15 addendum: live runs on Gemini, Anthropic and OpenAI, and three validator fixes |
-| 12-17 | `2026-12-17-versioned-deployments.md` | `cloud_install/version/`: per-version config, version guard, provisioning of every pillar bucket, guarded deploy. Deploy preflight checks every bucket of the version. **Used live for v03** |
+| 12-17 | `2026-12-17-versioned-deployments.md` | `cloud_install/version/`: per-version config, version guard, provisioning of every pillar bucket, guarded deploy. Deploy preflight checks every bucket of the version. 12-20 fix: the template no longer pins `EVENTMILL_LLM_PROVIDERS`, which had dropped `anthropic_cyber` from v03 (verified live). **Used live for v03** |
 | 12-17 | `2026-12-17-first-moves-paste-at-prompt.md` | Paste detection in `precmd`: in `incident_response`, an alert pasted at the prompt is read as one alert. **Verified live in the v03 web TTY.** Next: the same pattern for log samples |
 | 12-19 | `2026-12-19-first-moves-assessment-and-branches.md` | First Moves v0.2: intrusion assessment at high or lower confidence, the next check with positive and negative meanings, a response capability catalog gating each action, protected targets, optional `policy.json` floors, and `result` for the next branch. Local tests only |
+| 12-22 | `2026-12-22-first-moves-ai-attack-examples.md` | 20 mock alerts modelled on reported AI-assisted attacks, 18 more systems in the demo pack, and a guide to finding the same records in your own SIEM and EDR. One live pass on Gemini Helium |
+| 12-22 | `2026-12-22-gemini-carbon-and-helium.md` | Gemini tiers move to Helium (light) and Carbon (heavy), with a newer `google-genai` minimum. Helium verified live; **Carbon blocked 8 of 20 security prompts**, open |
+| 12-22 | `2026-12-22-model-refusals.md` | A provider's refusal is recorded with its reason, shown to the analyst, and never read as an empty answer |
+| 12-22 | `2026-12-22-openai-cyber-provider.md` | `openai_daybreak_blue` becomes `openai_cyber` on `OPENAI_CYBER_API_KEY`, and requests now ask for Daybreak access. **Needs operator steps before the next deploy** |
+| 12-22 | `2026-12-22-first-moves-accuracy.md` | First Moves 0.3.0, phase 1: revokes name one credential, blocks name a real source, results say where they came from. **Own packs need new fields** |
 
 ## Projector document mix-ups — 2026-10-27
 

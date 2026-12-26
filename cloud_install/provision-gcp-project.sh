@@ -106,7 +106,7 @@ SECRET_NAMES=(
     eventmill-gemini-pro-api
     eventmill-anthropic-api
     eventmill-openai-api
-    eventmill-anthropic-daybreak
+    eventmill-openai-cyber
     eventmill-anthropic-cyber
     eventmill-gcs-sa
     eventmill-ttyd-user

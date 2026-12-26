@@ -1,0 +1,18 @@
+{
+  "timestamp": "2026-12-14T06:18:27.000+0000",
+  "rule": {"level": 7, "id": "554", "description": "File added to the system.", "groups": ["ossec", "syscheck"]},
+  "agent": {"id": "031", "name": "shop-web-01"},
+  "manager": {"name": "wazuh"},
+  "syscheck": {
+    "path": "/var/www/shop/wp-content/mu-plugins/wc-session-cache.php",
+    "event": "added",
+    "uname_after": "www-data",
+    "size_after": "3911",
+    "mtime_after": "2026-12-14T06:18:25"
+  },
+  "related": [
+    "2026-12-14T06:18:26 wp_options row 'widget_custom_html' changed: script tag added, loads from cdn-metrics.example.net",
+    "2026-12-14T06:18:40 php-fpm outbound connection to 198.51.100.212:443, first seen",
+    "Last deployment to shop-web-01: 2026-12-09T10:00:00"
+  ]
+}

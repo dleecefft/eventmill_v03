@@ -1,0 +1,14 @@
+{
+  "AlertName": "Suspicious processes indicative of a web shell",
+  "Severity": "High",
+  "Product": "Microsoft Defender for Endpoint",
+  "TimeGenerated": "2026-12-13T04:07:55Z",
+  "DeviceName": "dealer-iis-01",
+  "Category": "Persistence",
+  "Evidence": [
+    {"Type": "Process", "Time": "2026-12-13T04:07:12Z", "ParentProcess": "w3wp.exe", "Account": "IIS APPPOOL\\DealerPortal", "ProcessCommandLine": "cmd.exe /c whoami & hostname & ver"},
+    {"Type": "Process", "Time": "2026-12-13T04:07:31Z", "ParentProcess": "w3wp.exe", "Account": "IIS APPPOOL\\DealerPortal", "ProcessCommandLine": "cmd.exe /c type C:\\inetpub\\dealerportal\\web.config | findstr /i \"machineKey connectionString\""},
+    {"Type": "File", "Time": "2026-12-13T04:07:49Z", "ActionType": "FileCreated", "FolderPath": "C:\\inetpub\\dealerportal\\content\\img\\hdr.aspx", "InitiatingProcess": "w3wp.exe"}
+  ],
+  "Description": "The IIS worker process started a command interpreter and wrote a script file under the web root."
+}

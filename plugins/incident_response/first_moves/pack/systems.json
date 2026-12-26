@@ -1,6 +1,8 @@
 {
-  "_about": "The systems that matter, how they connect, and what may be done to each. do_not_disrupt on a system, and the protected list (hosts, accounts or processes, * wildcards), name actions that must never be recommended against them, whatever the evidence. Demo values: the ISP subscriber portal from the incident assist design section 6.1. Replace during prep.",
-  "reviewed": "2026-12-13",
+  "_about": "The systems that matter, how they connect, and what may be done to each. do_not_disrupt on a system, and the protected list (hosts, accounts or processes, * wildcards), name actions that must never be recommended against them, whatever the evidence. Demo values: an invented ISP. The first five systems come from the incident assist design section 6.1; the rest are the kinds of system named in 2026 reports of AI-assisted attacks (examples/ai_attacks/README.md). Keep the ones you have, delete the rest: every system is sent with every alert. Replace during prep.",
+  "reviewed": "2026-12-22",
+  "_own_addresses": "Your public address ranges. An address in here is never offered for blocking; private ranges need no entry.",
+  "own_addresses": ["192.0.2.0/24"],
   "systems": [
     {
       "system_id": "portal_web",
@@ -13,7 +15,7 @@
       "crown_jewel": false,
       "peer_group": null,
       "talks_to": [
-        {"system_id": "subscriber_db", "via": "Oracle 1521 with credentials in the app config", "credentials_on_host": true},
+        {"system_id": "subscriber_db", "via": "Oracle 1521 with credentials in the app config", "credentials_on_host": true, "credential": "portal_app"},
         {"system_id": "peer_app_1", "via": "HTTPS 443, unauthenticated upload handler", "credentials_on_host": false},
         {"system_id": "peer_app_2", "via": "HTTPS 443, unauthenticated upload handler", "credentials_on_host": false}
       ],
@@ -76,10 +78,301 @@
       "permitted_actions": ["revoke_account"],
       "do_not_disrupt": {"blocks": ["edr_isolate_host", "take_down_application"], "reason": "Nightly payment batch writes here; isolating it mid-batch loses settlements"},
       "owner": "dba_team"
+    },
+    {
+      "system_id": "dealer_portal",
+      "name": "Dealer portal",
+      "hostnames": ["dealer-iis-01"],
+      "type": "web_app",
+      "exposure": "internet",
+      "stack": ["iis", "asp.net", "windows"],
+      "data_classification": "pii",
+      "crown_jewel": false,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "subscriber_db", "via": "Oracle 1521, connection string in web.config", "credentials_on_host": true, "credential": "dealer_app"},
+        {"system_id": "domain_controllers", "via": "Domain joined", "credentials_on_host": false}
+      ],
+      "permitted_actions": ["edr_isolate_host", "take_down_application", "block_source_ip"],
+      "owner": "dealer_owner"
+    },
+    {
+      "system_id": "online_store",
+      "name": "Online store and checkout",
+      "hostnames": ["shop-web-01"],
+      "type": "web_app",
+      "exposure": "internet",
+      "stack": ["wordpress", "php", "linux"],
+      "data_classification": "payment",
+      "crown_jewel": false,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "orders_db", "via": "PostgreSQL 5432 with credentials in wp-config.php", "credentials_on_host": true, "credential": "shop_app"}
+      ],
+      "permitted_actions": ["edr_isolate_host", "take_down_application", "block_source_ip"],
+      "owner": "commerce_owner"
+    },
+    {
+      "system_id": "customer_assistant",
+      "name": "Customer chat assistant",
+      "hostnames": ["assist-api-01"],
+      "type": "ai_application",
+      "exposure": "internet",
+      "stack": ["llm", "python", "aws"],
+      "data_classification": "pii",
+      "crown_jewel": false,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "aws_prod", "via": "Instance role", "credentials_on_host": true, "credential": "assist-api-role"}
+      ],
+      "permitted_actions": ["edr_isolate_host", "take_down_application", "block_source_ip", "revoke_account"],
+      "owner": "commerce_owner"
+    },
+    {
+      "system_id": "notebook_server",
+      "name": "Data science notebooks",
+      "hostnames": ["notebook-01"],
+      "type": "ai_application",
+      "exposure": "internet",
+      "stack": ["marimo", "python", "docker"],
+      "data_classification": "confidential",
+      "crown_jewel": false,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "aws_prod", "via": "Access key in ~/.aws/credentials", "credentials_on_host": true, "credential": "notebook-pipeline"}
+      ],
+      "permitted_actions": ["edr_isolate_host", "block_source_ip", "revoke_account"],
+      "owner": "cloud_team"
+    },
+    {
+      "system_id": "automation_hub",
+      "name": "Workflow automation",
+      "hostnames": ["automation-01"],
+      "type": "automation",
+      "exposure": "internal",
+      "stack": ["n8n", "node", "docker"],
+      "data_classification": "confidential",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "aws_prod", "via": "Stored credential", "credentials_on_host": true, "credential": "n8n-automation"},
+        {"system_id": "m365_tenant", "via": "Stored OAuth token", "credentials_on_host": true, "credential": "n8n-m365-connector"},
+        {"system_id": "orders_db", "via": "Stored credential", "credentials_on_host": true, "credential": "n8n_orders"}
+      ],
+      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "owner": "cloud_team"
+    },
+    {
+      "system_id": "integration_server",
+      "name": "Data integration jobs",
+      "hostnames": ["etl-01"],
+      "type": "integration",
+      "exposure": "internal",
+      "stack": ["talend", "java", "linux"],
+      "data_classification": "confidential",
+      "crown_jewel": false,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "subscriber_db", "via": "Oracle 1521 with credentials in job config", "credentials_on_host": true, "credential": "etl_subs"},
+        {"system_id": "orders_db", "via": "PostgreSQL 5432 with credentials in job config", "credentials_on_host": true, "credential": "etl_orders"}
+      ],
+      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "owner": "dba_team"
+    },
+    {
+      "system_id": "orders_db",
+      "name": "Orders database",
+      "hostnames": ["ordersdb-01"],
+      "type": "database",
+      "exposure": "internal",
+      "stack": ["postgresql"],
+      "data_classification": "payment",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [],
+      "permitted_actions": ["revoke_account"],
+      "owner": "dba_team"
+    },
+    {
+      "system_id": "bastion",
+      "name": "SSH bastion",
+      "hostnames": ["bastion-01"],
+      "type": "remote_access",
+      "exposure": "internet",
+      "stack": ["openssh", "linux"],
+      "data_classification": "internal",
+      "crown_jewel": false,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "orders_db", "via": "PostgreSQL 5432, ~/.pgpass on host", "credentials_on_host": true, "credential": "bastion_ro"},
+        {"system_id": "integration_server", "via": "SSH 22", "credentials_on_host": false}
+      ],
+      "permitted_actions": ["edr_isolate_host", "block_source_ip", "revoke_account"],
+      "owner": "cloud_team"
+    },
+    {
+      "system_id": "edge_firewall",
+      "name": "Edge firewall and staff VPN",
+      "hostnames": ["fw-edge-01"],
+      "type": "network_device",
+      "exposure": "internet",
+      "stack": ["fortigate"],
+      "data_classification": "internal",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "domain_controllers", "via": "LDAP with a stored service account", "credentials_on_host": true, "credential": "svc-ldapsync"}
+      ],
+      "permitted_actions": ["block_source_ip", "revoke_account"],
+      "do_not_disrupt": {"blocks": ["edr_isolate_host", "take_down_application"], "reason": "Carries all internet and VPN traffic; taking it down cuts the whole company off"},
+      "owner": "network_team"
+    },
+    {
+      "system_id": "domain_controllers",
+      "name": "Domain controllers",
+      "hostnames": ["dc-01", "dc-02"],
+      "type": "identity",
+      "exposure": "internal",
+      "stack": ["active_directory", "windows"],
+      "data_classification": "confidential",
+      "crown_jewel": true,
+      "peer_group": "domain_controllers",
+      "talks_to": [],
+      "permitted_actions": ["revoke_account"],
+      "owner": "identity_team"
+    },
+    {
+      "system_id": "backup_server",
+      "name": "Backup server",
+      "hostnames": ["backup-01"],
+      "type": "backup",
+      "exposure": "internal",
+      "stack": ["veeam", "windows"],
+      "data_classification": "confidential",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "hypervisors", "via": "vCenter credential in the backup database", "credentials_on_host": true, "credential": "svc-vcenter"},
+        {"system_id": "domain_controllers", "via": "Domain credential in the backup database", "credentials_on_host": true, "credential": "svc-veeam"}
+      ],
+      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "owner": "platform_team"
+    },
+    {
+      "system_id": "hypervisors",
+      "name": "Virtualisation hosts",
+      "hostnames": ["esx-01", "esx-02"],
+      "type": "hypervisor",
+      "exposure": "internal",
+      "stack": ["vmware_esxi"],
+      "data_classification": "confidential",
+      "crown_jewel": true,
+      "peer_group": "hypervisors",
+      "talks_to": [],
+      "permitted_actions": ["revoke_account"],
+      "do_not_disrupt": {"blocks": ["edr_isolate_host", "take_down_application"], "reason": "Every internal server runs on these two hosts"},
+      "owner": "platform_team"
+    },
+    {
+      "system_id": "m365_tenant",
+      "name": "Microsoft 365 and Entra ID",
+      "hostnames": ["ispdemo-tenant"],
+      "type": "cloud_identity",
+      "exposure": "internet",
+      "stack": ["entra_id", "exchange_online", "sharepoint"],
+      "data_classification": "confidential",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [],
+      "permitted_actions": ["revoke_account"],
+      "owner": "identity_team"
+    },
+    {
+      "system_id": "msp_backup_app",
+      "name": "Third-party cloud backup app",
+      "hostnames": ["mspbackup-connector"],
+      "type": "saas_integration",
+      "exposure": "internet",
+      "stack": ["oauth_app"],
+      "data_classification": "confidential",
+      "crown_jewel": false,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "m365_tenant", "via": "Application permissions granted to the provider", "credentials_on_host": true, "credential": "mspbackup-connector"}
+      ],
+      "permitted_actions": ["revoke_account"],
+      "owner": "identity_team"
+    },
+    {
+      "system_id": "aws_prod",
+      "name": "AWS production account",
+      "hostnames": ["111122223333", "isp-prod"],
+      "type": "cloud_account",
+      "exposure": "internet",
+      "stack": ["lambda", "s3", "secrets_manager", "bedrock"],
+      "data_classification": "pii",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "bastion", "via": "SSH key in Secrets Manager", "credentials_on_host": true, "credential": "prod/bastion/ssh-key"},
+        {"system_id": "orders_db", "via": "Database credential in Secrets Manager", "credentials_on_host": true, "credential": "prod/orders/db"}
+      ],
+      "permitted_actions": ["revoke_account"],
+      "owner": "cloud_team"
+    },
+    {
+      "system_id": "ci_cd",
+      "name": "Build and deploy runner",
+      "hostnames": ["ci-runner-01"],
+      "type": "ci_cd",
+      "exposure": "internal",
+      "stack": ["github_actions", "docker", "linux"],
+      "data_classification": "confidential",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [
+        {"system_id": "aws_prod", "via": "Deploy role", "credentials_on_host": true, "credential": "ci-deploy"},
+        {"system_id": "online_store", "via": "SSH deploy key", "credentials_on_host": true, "credential": "shop-deploy-key"}
+      ],
+      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "owner": "cloud_team"
+    },
+    {
+      "system_id": "developer_workstations",
+      "name": "Developer workstations",
+      "hostnames": ["dev-ws-14", "dev-ws-22"],
+      "type": "workstation",
+      "exposure": "internal",
+      "stack": ["macos", "node", "coding_agent"],
+      "data_classification": "confidential",
+      "crown_jewel": false,
+      "peer_group": "developer_workstations",
+      "talks_to": [
+        {"system_id": "ci_cd", "via": "Git push token", "credentials_on_host": true},
+        {"system_id": "aws_prod", "via": "Personal access key", "credentials_on_host": true}
+      ],
+      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "owner": "platform_team"
+    },
+    {
+      "system_id": "cooling_controller",
+      "name": "Data centre cooling controller",
+      "hostnames": ["plc-cooling-01"],
+      "type": "ot_controller",
+      "exposure": "internet",
+      "stack": ["rockwell_compactlogix"],
+      "data_classification": "internal",
+      "crown_jewel": true,
+      "peer_group": null,
+      "talks_to": [],
+      "permitted_actions": ["block_source_ip"],
+      "do_not_disrupt": {"blocks": ["edr_isolate_host", "take_down_application"], "reason": "Keeps the data centre cool; losing it overheats every system within the hour. Facilities must take manual control first"},
+      "owner": "facilities_team"
     }
   ],
   "protected": [
     {"kind": "account", "match": "svc-backup", "blocks": ["revoke_account"], "reason": "Backup service account; revoking it stops every backup job", "contact": "dba_team"},
+    {"kind": "account", "match": "breakglass-*", "blocks": ["revoke_account"], "reason": "Emergency admin accounts; the last way into the tenant if admins are locked out", "contact": "incident_lead"},
     {"kind": "host", "match": "dc-*", "blocks": ["*"], "reason": "Domain controllers: containment is the incident lead's call", "contact": "incident_lead"}
   ]
 }

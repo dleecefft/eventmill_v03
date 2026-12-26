@@ -21,6 +21,8 @@ import time
 from dataclasses import replace
 from typing import Any
 
+from ..logging.refusal_log import REFUSAL_LOG, describe
+from ..logging.turn_log import TURN_LOG
 from ..plugins.protocol import LLMQueryInterface, LLMResponse, QueryHints, ArtifactRef
 from .backends.base import DocumentPart, DocumentUnavailable
 from .model_client import (
@@ -32,10 +34,14 @@ from .providers import (
     DEFAULT_PROVIDER_ID,
     OutputLimits,
     TierSpec,
+    billed_output_tokens,
     default_media_resolution,
+    estimate_cost_usd,
     load_tier_specs,
     output_limits,
     pdf_handling,
+    price_for,
+    refusal_advice,
     tokens_per_pdf_page,
     vendor_of,
 )
@@ -327,6 +333,79 @@ class LLMDispatcher:
             return order
         return tuple(capable) + tuple(t for t in order if t not in capable)
 
+    def _invoke(
+        self, client: LLMModelClient, method: str, **kwargs: Any,
+    ) -> LLMResponse:
+        """Make one client call, timed, and report it to the test log.
+
+        Every provider call goes through here, the first attempt and any
+        same-provider retry alike, so a turn that falls back is costed for
+        both calls rather than only the one that answered. The log is off
+        unless a tester turns it on, and recording never changes the result.
+        """
+        started = time.monotonic()
+        result = getattr(client, method)(**kwargs)
+        if not result.ok and result.error_kind == "content_filtered":
+            self._report_refusal(client, method, result, kwargs)
+        if TURN_LOG.enabled:
+            elapsed = time.monotonic() - started
+            provider = result.provider_id or _provider_of(client)
+            model = result.model_used or getattr(client, "model_id", None)
+            usage = result.token_usage or {}
+            TURN_LOG.record_call(
+                provider_id=provider,
+                vendor=result.vendor or vendor_of(provider),
+                tier=getattr(client, "tier", None),
+                model=model,
+                model_version=result.model_version,
+                method=method,
+                ok=result.ok,
+                error_kind=result.error_kind,
+                refusal_reason=result.refusal.reason if result.refusal else None,
+                finish_reason=result.finish_reason,
+                truncated=result.truncated,
+                input_tokens=int(usage.get("prompt_tokens") or 0),
+                output_tokens=billed_output_tokens(usage),
+                thinking_tokens=int(usage.get("thinking_tokens") or 0),
+                usage_reported=bool(result.token_usage),
+                cost_usd=estimate_cost_usd(price_for(provider, model), usage),
+                elapsed_s=round(elapsed, 3),
+            )
+        return result
+
+    def _report_refusal(
+        self, client: LLMModelClient, method: str, result: LLMResponse,
+        kwargs: dict[str, Any],
+    ) -> None:
+        """Record a refusal and tell the analyst, for every tool alike.
+
+        A refusal is final here: it is not in TIER_CHANGE_KINDS, so neither
+        the other tier nor another provider is tried. Moving on is the
+        operator's decision, and they can only make it if they are told.
+        """
+        provider = result.provider_id or _provider_of(client)
+        model = result.model_used or getattr(client, "model_id", None)
+        row = REFUSAL_LOG.record(
+            result.refusal,
+            provider_id=provider,
+            vendor=result.vendor or vendor_of(provider),
+            tier=getattr(client, "tier", None),
+            model=model,
+            model_version=result.model_version,
+            method=method,
+            prompt_chars=len(kwargs.get("prompt") or ""),
+            request_id=TURN_LOG.request_id,
+        )
+        why = describe(result.refusal)
+        logger.warning(
+            "Model refusal %s: %s (%s), %s", row["refusal_id"], model, provider, why,
+        )
+        print(
+            f"\n  ⛔ {model} refused this request ({why}). "
+            f"No other model was tried. Recorded as {row['refusal_id']}\n"
+            f"     {refusal_advice(provider, result.refusal)}"
+        )
+
     def _attributed(
         self, result: LLMResponse, client: LLMModelClient,
     ) -> LLMResponse:
@@ -574,7 +653,8 @@ class LLMDispatcher:
             client = self._route(max_tokens, hints=hints, provider=provider)
         except RuntimeError as e:
             return LLMResponse(ok=False, error=str(e))
-        result = client.query_text(
+        result = self._invoke(
+                client, "query_text",
             prompt=prompt,
             system_context=system_context,
             max_tokens=self._clamp_tokens(client, max_tokens),
@@ -594,7 +674,8 @@ class LLMDispatcher:
                     f"\n  ⚠️  {client.model_id} unavailable "
                     f"— retrying with {fallback.model_id}"
                 )
-                result = fallback.query_text(
+                result = self._invoke(
+                fallback, "query_text",
                     prompt=prompt,
                     system_context=system_context,
                     max_tokens=self._clamp_tokens(fallback, max_tokens),
@@ -604,7 +685,8 @@ class LLMDispatcher:
         elif not result.ok:
             substitute = self._retry_on_retired_model(client, result)
             if substitute:
-                result = substitute.query_text(
+                result = self._invoke(
+                substitute, "query_text",
                     prompt=prompt,
                     system_context=system_context,
                     max_tokens=self._clamp_tokens(substitute, max_tokens),
@@ -627,7 +709,8 @@ class LLMDispatcher:
             client = self._route(max_tokens, hints=hints, provider=provider)
         except RuntimeError as e:
             return LLMResponse(ok=False, error=str(e))
-        result = client.query_multimodal(
+        result = self._invoke(
+                client, "query_multimodal",
             prompt=prompt,
             image_data=image_data,
             image_format=image_format,
@@ -648,7 +731,8 @@ class LLMDispatcher:
                     f"\n  ⚠️  {client.model_id} unavailable "
                     f"— retrying with {fallback.model_id}"
                 )
-                result = fallback.query_multimodal(
+                result = self._invoke(
+                fallback, "query_multimodal",
                     prompt=prompt,
                     image_data=image_data,
                     image_format=image_format,
@@ -659,7 +743,8 @@ class LLMDispatcher:
         elif not result.ok:
             substitute = self._retry_on_retired_model(client, result)
             if substitute:
-                result = substitute.query_multimodal(
+                result = self._invoke(
+                substitute, "query_multimodal",
                     prompt=prompt,
                     image_data=image_data,
                     image_format=image_format,
@@ -753,7 +838,8 @@ class LLMDispatcher:
         # string assembly no provider needs a say in.
         full_prompt = compose_prompt(prompt, grounding_data)
 
-        result = client.query_with_document(
+        result = self._invoke(
+                client, "query_with_document",
             prompt=full_prompt,
             doc=doc,
             system_context=system_context,
@@ -767,7 +853,8 @@ class LLMDispatcher:
         if not result.ok:
             substitute = self._retry_on_retired_model(client, result)
             if substitute:
-                result = substitute.query_with_document(
+                result = self._invoke(
+                substitute, "query_with_document",
                     prompt=full_prompt,
                     doc=doc,
                     system_context=system_context,

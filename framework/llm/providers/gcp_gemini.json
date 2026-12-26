@@ -2,10 +2,15 @@
   "provider_id": "gcp_gemini",
   "vendor": "google",
   "display_name": "Google Gemini (GCP)",
+  "verified_access": {
+    "program": null,
+    "cyber_reasons": [],
+    "_verified": "2026-12-22: Google's Gemini and Vertex AI safety pages mention no verified route for security work."
+  },
   "tiers": {
     "light": {
-      "model_id": "gemini-3.8-flash",
-      "display_name": "Gemini 3.8 Flash",
+      "model_id": "gemini-helium",
+      "display_name": "Gemini Helium",
       "fallback_model_id": "",
       "api_key_env": "GEMINI_FLASH_API_KEY",
       "max_output_tokens": 65536,
@@ -16,7 +21,7 @@
         "medium",
         "high"
       ],
-      "_thinking_levels_note": "'minimal' is EXCLUDED: gemini-3.8-flash rejects thinking_level 'minimal' with 400 INVALID_ARGUMENT, verified live. _THINKING_LEVELS in clients/gemini.py still accepts it and QueryHints still documents it, so a plugin asking for it here fails the call outright rather than being clamped. Declared for the probe's benefit; nothing clamps a query against it yet.",
+      "_thinking_levels_note": "Google documents minimal, low, medium, high (its default) and xhigh. 'minimal' is left out because the framework treats 'low' as the shallowest level everywhere, and 'xhigh' because QueryHints has no such level. thinking_budget is a 400. A call that names no level is sent output_budget.default_thinking_level, not Google's 'high'.",
       "capabilities": [
         "text",
         "multimodal_image",
@@ -25,15 +30,16 @@
         "structured_output",
         "function_calling"
       ],
-      "_fallback_note": "GA endpoint; no fallback needed. Verified live 2026-09-12 against models.get: id exists, display_name 'Gemini 3.8 Flash', 1048576 in / 65536 out, thinking_level honoured, native PDF read. EVENTMILL_MODEL_LIGHT overrides model_id, EVENTMILL_MAX_OUTPUT_LIGHT the cap, without a code change."
+      "_fallback_note": "GA endpoint; no fallback needed. Checked live 2026-12-22 with models.get: id exists, 1048576 in / 65536 out. EVENTMILL_MODEL_LIGHT overrides model_id, EVENTMILL_MAX_OUTPUT_LIGHT the cap, without a code change."
     },
     "heavy": {
-      "model_id": "gemini-3.1-pro-preview",
-      "display_name": "Gemini 3.1 Pro",
-      "fallback_model_id": "gemini-3.5-flash",
-      "_fallback_note": "model_id is a Preview endpoint; Google gives ~2 weeks notice before preview deprecation. EVENTMILL_MODEL_HEAVY overrides model_id without a code change.",
+      "model_id": "gemini-4-carbon",
+      "display_name": "Gemini 4 Carbon",
+      "fallback_model_id": "gemini-3.1-pro-preview",
+      "_fallback_note": "Stable endpoint, but Google limits access to some customers and regions, so the previous heavy model stays as the NOT_FOUND fallback. EVENTMILL_MODEL_HEAVY overrides model_id without a code change.",
       "api_key_env": "GEMINI_PRO_API_KEY",
       "max_output_tokens": 65536,
+      "_max_output_note": "models.get reports 32768: a non-streaming reply stops there with finish_reason CONTINUATION. google-genai >= 2.30.1 fetches the rest and merges it, up to max_output_tokens. An older SDK does not, and the client then marks the reply truncated.",
       "max_context_tokens": 1048576,
       "cost_tier": "high",
       "thinking_levels": [
@@ -41,7 +47,7 @@
         "medium",
         "high"
       ],
-      "_thinking_levels_note": "'minimal' is excluded here too, but unverified rather than known-rejected — the light tier's rejection was measured and this tier's was not tested. Left out so the probe never picks a level that might 400.",
+      "_thinking_levels_note": "Google documents low, medium (default) and high; 'minimal' and thinking_budget are a 400.",
       "capabilities": [
         "text",
         "multimodal_image",
@@ -73,7 +79,7 @@
     }
   },
   "output_budget": {
-    "_note": "Gemini 3.x spends thinking tokens from the same budget as the reply, so max_output_tokens is not all available for content. Reserve this much when sizing how much a single call is asked to produce; ignoring it truncates a long JSON reply mid-record.",
+    "_note": "Gemini spends thinking tokens from the same budget as the reply, so max_output_tokens is not all available for content. Reserve this much when sizing how much a single call is asked to produce; ignoring it truncates a long JSON reply mid-record.",
     "default_thinking_level": "medium",
     "thinking_reserve_tokens": {
       "minimal": 1024,
@@ -89,5 +95,35 @@
     "text/plain": "extract_text",
     "text/html": "extract_text",
     "default": "extract_and_chunk"
+  },
+  "pricing": {
+    "_note": "USD per 1M tokens at the standard (not batch, not cached) rate. Read only for the per-turn cost estimate in the test log ('testlog on'); it is an estimate, not billing data. Output is billed on everything the model generated, thinking included. A model with no entry here is logged with cost null.",
+    "as_of": "2026-12-22",
+    "source": "https://aistudio.google.com/docs/pricing",
+    "models": {
+      "gemini-helium": {
+        "input_per_mtok": 1.5,
+        "output_per_mtok": 7.5
+      },
+      "gemini-4-carbon": {
+        "input_per_mtok": 4.0,
+        "output_per_mtok": 20.0
+      },
+      "gemini-3.8-flash": {
+        "input_per_mtok": 0.75,
+        "output_per_mtok": 3.75,
+        "until": "2026-12-31",
+        "then": {
+          "input_per_mtok": 1.5,
+          "output_per_mtok": 7.5
+        },
+        "note": "Introductory rate through 2026-12-31, then $1.50 / $7.50."
+      },
+      "gemini-3.1-pro-preview": {
+        "input_per_mtok": 2.0,
+        "output_per_mtok": 12.0,
+        "note": "Rate for prompts up to 200K tokens; longer prompts may cost more."
+      }
+    }
   }
 }

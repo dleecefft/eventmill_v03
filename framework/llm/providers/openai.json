@@ -2,6 +2,15 @@
   "provider_id": "openai",
   "vendor": "openai",
   "display_name": "OpenAI GPT",
+  "verified_access": {
+    "program": "Daybreak Trusted Access",
+    "url": "https://help.openai.com/en/articles/20001259",
+    "cyber_reasons": [
+      "cyber_policy"
+    ],
+    "provider_id": "openai_cyber",
+    "_verified": "Read on the provider's page 2026-12-22. An API organisation owner enables it per project."
+  },
   "_verified": "2026-09-13: tier ids confirmed present in models.list and both pinged clean. max_output_tokens read from the provider's own over-limit 400 ('This model supports at most 128000 completion tokens'). reasoning_effort 'minimal' is REJECTED by both tiers ('does not support minimal with this model'); 'low' works. temperature is rejected — only the default is accepted. max_context_tokens is NOT verified: this provider exposes no context window through models.retrieve, which returns id/created/owned_by only.",
   "tiers": {
     "light": {
@@ -92,5 +101,21 @@
     "text/plain": "extract_text",
     "text/html": "extract_text",
     "default": "extract_and_chunk"
+  },
+  "pricing": {
+    "_note": "USD per 1M tokens at the standard (not batch, not cached) rate. Read only for the per-turn cost estimate in the test log ('testlog on'); it is an estimate, not billing data. Output is billed on everything the model generated, thinking included. A model with no entry here is logged with cost null.",
+    "as_of": "2026-12-20",
+    "source": "https://developers.openai.com/api/docs/pricing and the GPT-5.6 announcement",
+    "models": {
+      "gpt-5.6-terra": {
+        "input_per_mtok": 2.0,
+        "output_per_mtok": 12.0
+      },
+      "gpt-5.6-sol": {
+        "input_per_mtok": 5.0,
+        "output_per_mtok": 30.0,
+        "note": "List price. OpenAI showed a $4 / $20 promotional rate through at least 2026-11-21; whether it still applies is unconfirmed, so this may overstate."
+      }
+    }
   }
 }

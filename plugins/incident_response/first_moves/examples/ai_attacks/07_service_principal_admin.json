@@ -1,0 +1,13 @@
+{
+  "AlertName": "Application self-assigned Global Administrator role",
+  "Severity": "High",
+  "Product": "Microsoft Defender XDR",
+  "Tenant": "ispdemo-tenant",
+  "TimeGenerated": "2026-12-16T03:12:44Z",
+  "Application": {"DisplayName": "mspbackup-connector", "Publisher": "third-party backup provider", "ServicePrincipalType": "Application", "Permissions": ["RoleManagement.ReadWrite.Directory", "Mail.Read", "Sites.Read.All"]},
+  "Timeline": [
+    {"Time": "2026-12-16T03:09:58Z", "Table": "AADServicePrincipalSignInLogs", "IPAddress": "203.0.113.128", "UserAgent": "python-requests/2.32.3", "ResultType": "0", "Note": "first sign-in from this address; usual addresses belong to the provider"},
+    {"Time": "2026-12-16T03:10:20Z", "Table": "MicrosoftGraphActivityLogs", "Requests": 412, "RequestUris": ["/v1.0/users", "/v1.0/groups", "/v1.0/servicePrincipals"]},
+    {"Time": "2026-12-16T03:12:41Z", "Table": "AuditLogs", "OperationName": "Add member to role", "InitiatedBy": "mspbackup-connector", "Target": "mspbackup-connector", "Role": "Global Administrator"}
+  ]
+}
