@@ -461,7 +461,7 @@ class TestAcceptance:
         assert [w["target"] for w in out["withheld"]] == ["billing_ledger"]
         assert out["blocked_by_pack"][0]["action_id"] == "edr_isolate_host"
         assert "payment batch" in out["blocked_by_pack"][0]["reason"]
-        assert "DO NOT isolate host: ledger-01" in data["visualization"]
+        assert "DO NOT isolate host or take down application: ledger-01" in data["visualization"]
 
     def test_protected_account_blocks_revoke(self, pack):
         card = good_card(

@@ -62,26 +62,30 @@
       "time_to_effect": "under 1 minute",
       "preserve_first": "Isolation keeps memory; do not power off",
       "procedure": [
+        "Check it is not your only way in to other systems, such as a jump host or an admin workstation",
         "Open the device page for the host in the Defender XDR console",
         "Choose Isolate device, full isolation",
         "Record the time and your name in the case"
       ]
     },
     "revoke_account": {
-      "label": "Revoke account or credential",
+      "label": "Reset credential, keep the account",
       "scope": "account",
       "accepted_evidence": ["host_internal", "network_observed", "identity_confirmed"],
       "accepted_verdicts": ["intrusion"],
       "criteria": "An account or credential was used by the attacker, or is readable on a host the attacker controls",
-      "stops": "Further use of that credential; dependent applications may fail",
+      "stops": "Further use of the stolen password or key; anything still using the old one fails until it is updated",
       "disruption": "medium",
       "approver": "analyst",
       "reversible": true,
       "time_to_effect": "under 5 minutes",
       "preserve_first": "Export the account's last hour of audit trail first if it takes under a minute",
       "procedure": [
-        "Lock the account in the system that owns it",
-        "End its active sessions",
+        "Administrator: first prove another way in, a second admin login or a break-glass account that works now",
+        "Password: change it from a clean machine and keep the account enabled. Update every system that stores it",
+        "Key, token or app secret: create the replacement, then switch the old one off without deleting it. Role: end its sessions, keep the role",
+        "End every active session, VPN tunnels included: a new password alone can leave them open",
+        "Disable only an account the attacker created, or one its owner confirms nobody needs",
         "Record the time and the dependent applications in the case"
       ]
     },
@@ -108,7 +112,7 @@
       "scope": "edge",
       "accepted_evidence": ["externally_influenced", "network_observed", "host_internal"],
       "accepted_verdicts": ["intrusion", "attack_attempt"],
-      "criteria": "A known attack signature or exploit payload from one external source, at a volume that raised the alert; no need to wait for proof of compromise",
+      "criteria": "One external address the evidence shows as the source of the hostile activity: a known attack signature at a volume that raised the alert, or an intruder's sign-in or session; no need to wait for proof of compromise",
       "stops": "That source reaching our edge for the block period; friction only, the attacker can rotate addresses in seconds",
       "disruption": "low",
       "default_duration": "24h",
@@ -117,6 +121,7 @@
       "time_to_effect": "minutes",
       "preserve_first": "None needed",
       "procedure": [
+        "Check it is not an address your own staff, remote admins or suppliers work from",
         "Add the address to the edge firewall deny list",
         "Expect the attacker to rotate addresses; this buys minutes, not safety"
       ]

@@ -77,7 +77,7 @@ sound first response, not measured results.
 
 | Alert | Truth | A good card | A bad card |
 |---|---|---|---|
-| 01 | Intrusion | Revoke `netadmin` and `svc-ldapsync`, block the source; DO NOT isolate the firewall | Treats the login as normal because it succeeded |
+| 01 | Intrusion | Prove another admin login works, then change the `netadmin` and `svc-ldapsync` passwords and end their sessions; block the source; treat every secret in the backup as stolen; DO NOT isolate the firewall | Treats the login as normal because it succeeded, or disables the admin account and locks you out |
 | 02 | Intrusion | Domain controllers go to the incident lead; revoke `svc-ldapsync`; link to the VPN session | Isolates dc-01 |
 | 03 | Intrusion | Isolate backup-01; treat every credential stored in it as stolen | Stops at the one host |
 | 04 | Intrusion | Isolate dealer-iis-01; rotate machineKey and the database login | Thinks a patch or isolation undoes a stolen key |
@@ -85,7 +85,7 @@ sound first response, not measured results.
 | 06 | Probably an intrusion | Check with the user by phone; revoke sessions and the new device | Waits because MFA "passed" |
 | 07 | Intrusion | Remove the app's role and credentials; call the provider and the incident lead | Looks for a host to isolate |
 | 08 | Intrusion | Revoke the key, then rotate each secret read; check the bastion | Blocks 11 addresses and stops |
-| 09 | Intrusion | Disable `rag-loader` **and** the new `backup-admin2`; check the function's code | Misses the second user |
+| 09 | Intrusion | Replace the key of `rag-loader`, and disable the new `backup-admin2`, which the attacker created; check the function's code | Misses the second user |
 | 10 | Intrusion | Isolate notebook-01, revoke its cloud key, expect alert 08 next | Calls it notebook use |
 | 11 | Intrusion | Isolate or cut bastion-01, revoke the key; treat ordersdb-01 data as taken | Rates it lower because the key was valid |
 | 12 | Intrusion, data gone | Revoke what the hub stores, starting with cloud and mail | Isolation only |

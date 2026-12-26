@@ -13,6 +13,9 @@ this module decides what the analyst sees. Rules it enforces:
   pasted check result came from the host.
 - A revoke names one credential, never a whole system. A block names one
   external address the evidence identifies as the source.
+- Advice must not lock the organisation out: an account is kept and its password
+  or key changed, admin accounts carry a warning, and text that says to disable
+  or delete an account is flagged.
 - Lower confidence leaves the containment state as it is: nothing new is
   contained and nothing already contained is released.
 - Keyword matches route; they are not proof. They contain only through the
@@ -27,6 +30,7 @@ import fnmatch
 import ipaddress
 import json
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +95,30 @@ _RELEASE_ACTION = re.compile(
 _RELEASE_REASON = re.compile(
     r"^\W*(?:release|un-?isolate|reconnect|lift|unblock|re-?enable)\s+"
     r"(?:it|this|the|host|isolation|containment)\b",
+    re.I,
+)
+_ADMIN_NAME = re.compile(
+    r"admin(?:istrator)?s?\d*$|^(?:admin|root$|sa$)|(?<![a-z])admin(?![a-z])", re.I
+)
+_ADMIN_ROLE = re.compile(
+    r"super[ _-]?admin|administrator|global admin|domain admins|AdministratorAccess",
+    re.I,
+)
+# Advice to take an account away, as opposed to changing its password or key.
+_LOCKOUT_ADVICE = re.compile(
+    r"(?<!not )(?<!never )\b(?:disable|delete|lock|suspend|deactivate)\b"
+    r"(?=[^.;]{0,60}(?:\b(?:accounts?|users?|logins?)\b|admin))"
+    r"|\bremove\s+(?:the\s+)?(?:[\w.@-]+\s+)?(?:accounts?|users?|logins?)\b",
+    re.I,
+)
+_LOCKOUT_STEP = re.compile(r"^\W*(?:lock|disable|delete|suspend|remove)\b(?!\s+only\b)", re.I)
+_ALERT_TIME = re.compile(
+    r"(?<!\d)(\d{4}-\d\d-\d\d)(?:[T ]|\s+time=\"?)(\d\d:\d\d(?::\d\d)?)"
+    r"(?:\.\d+)?\s?(Z|[+-]\d\d:?\d\d)?"
+)
+_LOOKBACK = re.compile(
+    r"\bago\(\s*(\d{1,5})\s*([mhd])\s*\)|\bearliest\s*=\s*-(\d{1,5})([mhd])\b|"
+    r"\bINTERVAL\s+'(\d{1,5})'\s+(MINUTE|HOUR|DAY)",
     re.I,
 )
 _PERCENT = re.compile(r"\s*\(?\b\d{1,3}(?:\.\d+)?\s?%\)?")
@@ -200,6 +228,13 @@ def check_pack(pack: dict[str, Any]) -> list[str]:
     for action_id, a in acts.items():
         if not a.get("procedure"):
             gaps.append(f"action {action_id}: no procedure steps")
+        if a.get("scope") == "account" and any(
+            _LOCKOUT_STEP.search(str(step)) for step in a.get("procedure") or []
+        ):
+            gaps.append(
+                f"action {action_id}: a step takes the account away, which can lock "
+                "you out; change its password or key and end its sessions instead"
+            )
         if not a.get("approver"):
             gaps.append(f"action {action_id}: no approver")
         if not a.get("accepted_evidence"):
@@ -1341,6 +1376,65 @@ def find_credential(
     return (linked[0] if len(linked) == 1 else None), system
 
 
+def _credential_link(
+    name: str, holder: str | None, pack: dict[str, Any]
+) -> tuple[str, dict[str, Any]] | None:
+    """(system that stores it, link) for a credential systems.json names."""
+    found = [
+        (sid, link)
+        for sid, s in systems_by_id(pack).items()
+        for link in s.get("talks_to", [])
+        if link.get("credential") and _same_account(link["credential"], name)
+    ]
+    return next((f for f in found if f[0] == holder), found[0] if found else None)
+
+
+def lockout_risk(
+    name: str, text: str, link: tuple[str, dict[str, Any]] | None
+) -> str | None:
+    """Why changing this credential could cut the organisation off."""
+    risks = []
+    if any(_ADMIN_NAME.search(f) for f in _account_forms(name)) or any(
+        _named_in(name, line) and _ADMIN_ROLE.search(line) for line in text.splitlines()
+    ):
+        risks.append(
+            "looks like an administrator. Prove another admin login works before you "
+            "change it, and disable it only if the attacker created it"
+        )
+    if link:
+        risks.append(
+            f"{link[0]} stores it to reach {link[1].get('system_id')}. Update it "
+            "there too, or that link stops"
+        )
+    return "; ".join(risks) or None
+
+
+def lookback_note(query: str, alert_text: str, now: datetime) -> str | None:
+    """Say so when a query that looks back from now cannot reach the alert."""
+    spans = []
+    for m in _LOOKBACK.finditer(query):
+        n, unit = next((m.group(i), m.group(i + 1)) for i in (1, 3, 5) if m.group(i))
+        spans.append(timedelta(minutes=int(n) * {"m": 1, "h": 60, "d": 1440}[unit[0].lower()]))
+    times = []
+    for day, clock, zone in _ALERT_TIME.findall(alert_text):
+        clock = clock if clock.count(":") == 2 else clock + ":00"
+        zone = "+00:00" if zone in ("", "Z") else zone
+        try:
+            at = datetime.fromisoformat(f"{day}T{clock}{zone}")
+        except ValueError:
+            continue
+        if at <= now:
+            times.append(at)
+    if not spans or not times or max(times) >= now - max(spans):
+        return None
+    return (
+        f"this query looks back from now and misses the alert "
+        f"({max(times):%Y-%m-%d %H:%M}). Search around that time instead: an empty "
+        "result here proves nothing. (Disregard this time warning if you are using a "
+        "test alert)"
+    )
+
+
 def _credential_check(
     system: str, accounts: list[str], pack: dict[str, Any], old: Any
 ) -> dict[str, Any]:
@@ -1357,10 +1451,10 @@ def _credential_check(
         "tool_id": None,
         "query": query,
         "fields_used": [],
-        "threshold": "one name you can revoke",
+        "threshold": "one name whose password or key you can change",
         "time_box_minutes": 3,
         "source_tag": "code-derived",
-        "if_positive": "Revoke that one credential, not the whole system",
+        "if_positive": "Reset that one credential, not the whole system",
         "if_negative": f"Ask {owner} which credentials were in reach, and rotate those",
     }
     if isinstance(old, dict) and old.get("question"):
@@ -1378,6 +1472,7 @@ def validate_card(
     contained: list[str] | None = None,
     prior_card: dict[str, Any] | None = None,
     facts: dict[str, Any] | None = None,
+    now: datetime | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Return the card the analyst may see, and what was changed and why."""
     is_fallback = (card.get("_source") or {}).get("mode") == "fallback"
@@ -1487,6 +1582,12 @@ def validate_card(
     if not fc and rule:
         fc = _check_from_rule(rule, card.get("host"), pack)
     if isinstance(fc, dict):
+        late = lookback_note(
+            str(fc.get("query") or ""), alert_text, now or datetime.now(UTC)
+        )
+        if late:
+            fc["time_note"] = late
+            notes.append("the check's time window misses the alert")
         tid = fc.get("tool_id")
         if tid and tid not in tools:
             fc["tool_note"] = f"tool '{tid}' is {NOT_IN_PREP}"
@@ -1554,6 +1655,43 @@ def validate_card(
                 return entry
         return None
 
+    def _standing_do_nots() -> list[dict[str, Any]]:
+        """Protected targets in the evidence, warned about before anyone asks."""
+        if assessment["verdict"] == "not_hostile":
+            return []
+        out: list[dict[str, Any]] = []
+        subjects = []
+        for h in _uniq(evidence_hosts, 24):
+            owner, name = resolve_system(h, pack)
+            single = owner and len(systems[owner].get("hostnames", [])) <= 1
+            subjects.append(
+                (
+                    owner if single else (name or h),
+                    [h, h.split(".")[0]] + ([owner] if owner else []),
+                    ("host", "application"),
+                )
+            )
+        for a in _uniq(evidence_accounts, 24):
+            subjects.append((a, [a, *_account_forms(a)], ("account",)))
+        for target, names, scopes in subjects:
+            for aid, act in acts.items():
+                pair = (aid, target)
+                if action_scope(aid, act) not in scopes or pair in {
+                    (b["action_id"], b["target"]) for b in blocked + out
+                }:
+                    continue
+                hit = _protection(aid, names)
+                if hit:
+                    out.append(
+                        {
+                            "action_id": aid,
+                            "target": target,
+                            "reason": hit.get("reason", ""),
+                            "contact": hit.get("contact"),
+                        }
+                    )
+        return out[:6]
+
     def _gate(item: dict[str, Any], floor: bool = False) -> None:
         aid, target = item.get("action_id"), item.get("target")
         why = str(item.get("why") or "")
@@ -1592,6 +1730,17 @@ def validate_card(
             )
             if system_target and not nameless:
                 item["system"] = system_target
+            if not nameless:
+                link = _credential_link(target, sid, pack)
+                if link and system_target is None:
+                    system_target = link[1].get("system_id")
+                    if system_target in systems:
+                        item["system"] = system_target
+                    else:
+                        system_target = None
+                risk = lockout_risk(target, evidence_text, link)
+                if risk:
+                    item["lockout_risk"] = risk
             if any(_same_account(target, c) for c in contained):
                 notes.append(f"{target} is already contained; keep it as it is")
                 return
@@ -1812,6 +1961,11 @@ def validate_card(
         escalate.append(
             f"{extra.get('action_id')} on {extra.get('target')} (over the per-card budget)"
         )
+    if (systems.get(sid) or {}).get("type") == "network_device":
+        # The intruder may administer the device that does the blocking.
+        kept.sort(
+            key=lambda i: action_scope(i["action_id"], acts[i["action_id"]]) == "edge"
+        )
     if escalate:
         notes.append("held for the incident lead: " + "; ".join(escalate))
     if unnamed and not any(
@@ -1823,6 +1977,7 @@ def validate_card(
     card["containment"] = kept
     card["withheld"] = withheld
     card["blocked_by_pack"] = blocked
+    card["do_not"] = _standing_do_nots()
     card["escalate_to_incident_lead"] = escalate
 
     # Decision and state follow from what survived.
@@ -1936,6 +2091,18 @@ def validate_card(
     card["tempo"] = tempo
     if not card.get("handoff"):
         card["handoff"] = HANDOFF_DEFAULT
+    advice = [reason, str(card.get("look_elsewhere") or ""), str(card["handoff"])]
+    advice += [str(i.get("why") or "") for i in kept + withheld]
+    if isinstance(fc, dict):
+        advice += [str(fc.get(k) or "") for k in ("if_positive", "if_negative")]
+        advice.append(str(fc.get("threshold") or ""))
+    if any(_LOCKOUT_ADVICE.search(text) for text in advice):
+        card["lockout_note"] = (
+            "This card's wording says to disable, lock or delete an account. Do that "
+            "only to one the attacker created. Otherwise keep it, change its password "
+            "or key, and end its sessions"
+        )
+        notes.append("wording that could lock the organisation out was flagged")
     card["policy"] = {
         "contain_on_sight_floor": floor_policy,
         "unknown_target": unknown_policy,
@@ -2079,7 +2246,7 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             out.append(f"   If positive: {fc['if_positive']}")
         if fc.get("if_negative"):
             out.append(f"   If negative: {fc['if_negative']}")
-        for k in ("tool_note", "field_note"):
+        for k in ("time_note", "tool_note", "field_note"):
             if fc.get(k):
                 out.append(f"   ! {fc[k]}")
         if fc.get("then"):
@@ -2089,6 +2256,8 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
 
     out.append("")
     out.append("3. CONTAIN NOW" if card.get("containment") else "3. CONTAINMENT")
+    if card.get("lockout_note"):
+        out.append(f"   ! {card['lockout_note']}")
     if not card.get("containment"):
         out.append("   Nothing to do now.")
     for item in card.get("containment", []):
@@ -2104,6 +2273,8 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             out.append(f"     Fits: {item['capability_basis']}")
         if act.get("stops"):
             out.append(f"     Stops: {act['stops']}")
+        if item.get("lockout_risk"):
+            out.append(f"     ! LOCKOUT RISK: {item['lockout_risk']}")
         if item.get("note"):
             out.append(f"     ! {item['note']}")
         if act:
@@ -2115,8 +2286,15 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             out.append(f"     Preserve first: {act.get('preserve_first', '')}")
             for n, step in enumerate(act.get("procedure", []), 1):
                 out.append(f"       {n}. {step}")
-    for b in card.get("blocked_by_pack", []):
-        act = acts.get(b["action_id"], {})
+    forbidden: dict[tuple[str, str], dict[str, Any]] = {}
+    for b in card.get("blocked_by_pack", []) + card.get("do_not", []):
+        what = acts.get(b["action_id"], {}).get("label", b["action_id"]).lower()
+        line = forbidden.setdefault(
+            (b["target"], b.get("reason", "")), dict(b, labels=[])
+        )
+        if what not in line["labels"]:
+            line["labels"].append(what)
+    for b in forbidden.values():
         who = owners.get(b.get("contact") or "", {})
         call = (
             f", call {who.get('name')} ({who.get('how_to_reach', '')})"
@@ -2124,7 +2302,7 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             else (f", call {lead_txt}" if b.get("contact") == "incident_lead" else "")
         )
         out.append(
-            f"   - DO NOT {act.get('label', b['action_id']).lower()}: "
+            f"   - DO NOT {' or '.join(b['labels'])}: "
             f"{_target_names(b['target'], systems)}. {b.get('reason', '')}{call}"
         )
     if card.get("withheld"):

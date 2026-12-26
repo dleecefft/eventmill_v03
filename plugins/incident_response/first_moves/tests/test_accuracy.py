@@ -7,6 +7,7 @@ replayed. No test calls a model.
 import copy
 import json
 import time
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -564,7 +565,7 @@ class TestNoModel:
 
     def test_a_confirming_check_still_confirms(self, tool):
         data = tool.execute({"alert_text": example("spray_alert.txt")}, ctx()).result
-        assert "revoke" in data["card"]["fastest_check"]["if_positive"].lower()
+        assert "reset" in data["card"]["fastest_check"]["if_positive"].lower()
 
 
 class TestReplay:
@@ -668,3 +669,124 @@ def test_waf_replay_still_blocks_the_source(pack):
         waf_card(), example("waf_command_strings_alert.txt"), pack
     )
     assert pairs(out) == [("block_source_ip", "198.51.100.23")]
+
+
+FORTI = example("ai_attacks/01_firewall_admin_login.txt")
+STEPS = "\n".join(
+    json.loads((tool_mod.DEFAULT_PACK_DIR / "tools.json").read_text(encoding="utf-8"))[
+        "actions"
+    ]["revoke_account"]["procedure"]
+)
+
+
+class TestNoLockout:
+    def test_the_steps_keep_the_account(self):
+        first = STEPS.splitlines()[0].lower()
+        assert "another way in" in first
+        assert "keep the account enabled" in STEPS
+        assert "only an account the attacker created" in STEPS
+
+    def test_an_administrator_carries_the_warning(self, pack):
+        out, notes = check(pack, FORTI, revoke("netadmin"))
+        assert "administrator" in out["containment"][0]["lockout_risk"]
+        text = cardlib.render_card(out, notes, pack)
+        assert "LOCKOUT RISK" in text and "Lock the account" not in text
+
+    def test_a_role_in_the_evidence_marks_an_administrator(self, pack):
+        alert = EDR + "Device: portal-web-01\nuser=jsmith profile=super_admin"
+        out, _ = check(pack, alert, revoke("jsmith"))
+        assert "administrator" in out["containment"][0]["lockout_risk"]
+
+    def test_the_warning_still_allows_disabling_an_intruders_account(self, tool):
+        data = replay(tool, "09_lambda_to_admin.json")
+        risks = {
+            i["target"]: i.get("lockout_risk", "") for i in data["card"]["containment"]
+        }
+        assert "only if the attacker created it" in risks["backup-admin2"]
+
+    def test_an_ordinary_user_does_not(self, pack):
+        alert = EDR + "Device: portal-web-01\nuser=jsmith"
+        out, _ = check(pack, alert, revoke("jsmith"))
+        assert "lockout_risk" not in out["containment"][0]
+
+    def test_a_stored_credential_names_what_would_stop(self, pack):
+        out, _ = check(pack, FORTI, revoke("svc-ldapsync"))
+        item = out["containment"][0]
+        assert "edge_firewall stores it" in item["lockout_risk"]
+        assert "note" not in item
+
+    @pytest.mark.parametrize(
+        ("text", "flagged"),
+        [
+            ("Disable the netadmin account now", True),
+            ("Lock user jsmith", True),
+            ("Do not disable the account; change its password", False),
+            ("Change the netadmin password and end its sessions", False),
+            ("The attacker deleted the account logs", False),
+            ("Isolation locks nothing", False),
+            ("Remove the netadmin account", True),
+            ("Remove Global Administrator from the app", False),
+            ("Remove DESKTOP-7Q2K1, and verify with the user", False),
+        ],
+    )
+    def test_model_wording_that_locks_out_is_flagged(self, pack, text, flagged):
+        out, notes = check(pack, FORTI, revoke("netadmin", why=text))
+        assert ("lockout_note" in out) is flagged
+        assert ("attacker created" in out.get("lockout_note", "")) is flagged
+
+    def test_check_pack_flags_a_step_that_takes_the_account_away(self, pack):
+        assert not any("lock you out" in g for g in cardlib.check_pack(pack))
+        old = copy.deepcopy(pack)
+        old["tools"]["actions"]["revoke_account"]["procedure"] = ["Lock the account"]
+        assert any("lock you out" in g for g in cardlib.check_pack(old))
+
+    def test_credentials_come_before_the_block_on_the_blocking_device(self, pack):
+        out, _ = check(pack, FORTI, block("203.0.113.61"), revoke("netadmin"))
+        assert [i["action_id"] for i in out["containment"]] == [
+            "revoke_account",
+            "block_source_ip",
+        ]
+
+
+class TestReviewOfAlertOne:
+    @pytest.mark.parametrize("policy", ["hold_for_lead", "allowlist_only"])
+    def test_a_credential_in_the_pack_is_in_prep(self, pack, policy):
+        strict = copy.deepcopy(pack)
+        strict["policy"] = {"unknown_target": policy}
+        out, _ = check(strict, FORTI, revoke("svc-ldapsync"), revoke("netadmin"))
+        assert pairs(out) == [("revoke_account", "svc-ldapsync")]
+
+    def test_a_protected_target_is_warned_about_unasked(self, pack):
+        out, notes = check(pack, FORTI, block("203.0.113.61"))
+        assert out["blocked_by_pack"] == []
+        text = cardlib.render_card(out, notes, pack)
+        assert "DO NOT isolate host or take down application: fw-edge-01" in text
+
+    def test_no_warning_on_a_harmless_alert(self, pack):
+        out, _ = check(
+            pack, FORTI, card={"assessment": assessment(verdict="not_hostile")}
+        )
+        assert out["do_not"] == []
+
+    @pytest.mark.parametrize(
+        ("query", "now", "late"),
+        [
+            ("T | where Timestamp > ago(2h)", "2026-12-26T19:49", True),
+            ("T | where Timestamp > ago(2h)", "2026-12-18T02:30", False),
+            ("T | where Timestamp > ago(30d)", "2026-12-26T19:49", False),
+            ("x > SYSTIMESTAMP - INTERVAL '2' HOUR", "2026-12-26T19:49", True),
+            ("index=fw earliest=-60m", "2026-12-26T19:49", True),
+            ("T | where Timestamp > datetime(2026-12-18)", "2026-12-26T19:49", False),
+        ],
+    )
+    def test_a_window_that_misses_the_alert_is_flagged(self, query, now, late):
+        at = datetime.fromisoformat(now).replace(tzinfo=UTC)
+        assert bool(cardlib.lookback_note(query, FORTI, at)) is late
+
+    def test_the_time_warning_says_test_alerts_can_ignore_it(self, tool):
+        shown = replay(tool, "01_firewall_admin_login.txt")["visualization"]
+        assert "Disregard this time warning if you are using a test alert" in shown
+
+    def test_an_alert_with_no_time_is_not_flagged(self):
+        now = datetime.now(UTC)
+        assert cardlib.lookback_note("ago(1m)", "no time here 2026-99-99T99:99", now) is None

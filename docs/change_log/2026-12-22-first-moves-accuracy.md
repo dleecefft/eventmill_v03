@@ -13,6 +13,25 @@ Plan: `docs/plans/2026-12-22-first-moves-response-policy.md`. Phases 2 and 3 are
 - **Replies.** Wrong types are dropped, and a reply without a verdict is sent back once, then rejected. "Restore" in a reason no longer cancels an isolation.
 - **No model.** The banner is NO ASSESSMENT, ESCALATE, with who to call. Checks meant to clear an alert no longer read as if meeting the threshold confirmed it.
 
+## 0.3.1, 2026-12-26: advice that cannot lock you out
+
+A live Helium run of alert 01 on v03 gave the right decision, but the steps for `netadmin` began "Lock the account". Following them on a firewall admin during an intrusion can lock the organisation out of its own firewall.
+
+- `revoke_account` keeps its ID but now means: prove another way in, change the password or key, end the sessions, keep the account. Disabling is only for an account the attacker created.
+- A LOCKOUT RISK line marks administrators, and credentials another system stores. Model wording that says to disable, lock or delete an account is flagged on the card.
+- Isolating and blocking steps now begin with "is this your own way in?".
+- `check_pack` flags an own pack whose account steps start with lock, disable, delete, suspend or remove.
+
+Found in the same review:
+
+- A credential named in `systems.json` was called "not in prep", and the two stricter `unknown_target` policies would have held it back.
+- DO NOT lines now appear for a protected target in the alert, even if nobody proposed the action.
+- A query that looks back from now and misses the alert is flagged. An empty result from it proves nothing. Times without a zone are read as UTC. The warning says to disregard it for test alerts, which carry old dates.
+- On a network device, credentials come before the block, because the intruder may administer the device doing the blocking.
+- The block criteria now cover an intruder's own address, not only attack signatures.
+
+The prompt changed for lockout, stolen configurations, ordering and time windows. No model has been called with it.
+
 ## Behaviour to expect
 
 - An alert with no source label (`unknown_host_alert.txt`) no longer justifies isolating.

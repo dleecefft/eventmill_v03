@@ -100,7 +100,7 @@
         "tool_id": null,
         "pseudo_query": "Sign-in logs: successes for the targeted accounts in the 60 minutes after the first failure, grouped by account and source",
         "fields_used": [],
-        "threshold": "any success after the failures = revoke that account now",
+        "threshold": "any success after the failures = reset that account's password and end its sessions now",
         "time_box_minutes": 3
       },
       "source_tag": "repo-claim",
@@ -180,7 +180,7 @@
         "tool_id": null,
         "pseudo_query": "Identity and audit logs for the account: actions in the 30 minutes after the successful sign-in",
         "fields_used": [],
-        "threshold": "any new consent, rule or token use from a second source = revoke now",
+        "threshold": "any new consent, rule or token use from a second source = end its sessions and reset its credential now",
         "time_box_minutes": 3
       },
       "source_tag": "code-derived",

@@ -257,6 +257,17 @@
           },
           "description": "Actions that wait for the check: each carries 'needs', what evidence would justify it."
         },
+        "do_not": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Actions the pack forbids on targets named in the evidence, whether or not anyone proposed them."
+        },
+        "lockout_note": {
+          "type": "string",
+          "description": "Set when the card's wording says to disable, lock or delete an account."
+        },
         "blocked_by_pack": {
           "type": "array",
           "items": {

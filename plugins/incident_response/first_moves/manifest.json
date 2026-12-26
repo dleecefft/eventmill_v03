@@ -1,6 +1,6 @@
 {
   "tool_name": "first_moves",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "pillar": "incident_response",
   "display_name": "First Moves",
   "description_short": "Paste an alert; get a provisional intrusion assessment, the check most likely to change it, and the organisation's containment moves, one branch at a time.",

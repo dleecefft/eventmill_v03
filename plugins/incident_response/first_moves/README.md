@@ -22,6 +22,10 @@ orchestration decision tree or the SOC case assistant.
 - New pack fields: `alert_sources` (`tools.json`); `credential` on a
   `talks_to` link and `own_addresses` (`systems.json`). Own packs should also add
   `identity_confirmed` to the revoke action; `check_pack` lists what is missing.
+- **No self-inflicted lockout (0.3.1).** A "revoke" keeps the account: change its
+  password or key and end its sessions. Disable only an account the attacker
+  created. Administrators and stored credentials carry a LOCKOUT RISK line. If
+  your own pack's steps still say "lock the account", `check_pack` flags them.
 - Limit: `--from host` counts for that one card. Say it again on the next result.
 
 ## Version 0.2: a decision tree built on the fly (2026-12-19)
