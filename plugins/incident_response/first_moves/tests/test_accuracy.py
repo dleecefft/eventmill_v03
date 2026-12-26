@@ -589,7 +589,6 @@ class TestReplay:
         "05_viewstate_failures.txt": set(),
         "06_device_code_signin.json": {("revoke_account", "m.okafor@corp.example")},
         "07_service_principal_admin.json": {
-            ("block_source_ip", "203.0.113.128"),
             ("revoke_account", "mspbackup-connector"),
         },
         "08_secrets_read_burst.txt": {("revoke_account", "notebook-pipeline")},
@@ -681,8 +680,7 @@ STEPS = "\n".join(
 
 class TestNoLockout:
     def test_the_steps_keep_the_account(self):
-        first = STEPS.splitlines()[0].lower()
-        assert "another way in" in first
+        assert "alternate admin account with its owner" in STEPS
         assert "keep the account enabled" in STEPS
         assert "only an account the attacker created" in STEPS
 
@@ -691,6 +689,49 @@ class TestNoLockout:
         assert "administrator" in out["containment"][0]["lockout_risk"]
         text = cardlib.render_card(out, notes, pack)
         assert "LOCKOUT RISK" in text and "Lock the account" not in text
+
+    @pytest.mark.parametrize("account", ["netadmin", "svc-ldapsync"])
+    def test_an_embedded_account_goes_to_the_device_sme(self, pack, account):
+        out, notes = check(pack, FORTI, revoke(account))
+        assert out["containment"][0]["confirm_with"]["system"] == "edge_firewall"
+        text = cardlib.render_card(out, notes, pack)
+        assert "CONFIRM WITH DEVICE SME for edge_firewall: Network on call" in text
+        assert "rotation options, the alternate admin accounts" in text
+        assert "Approver: you (analyst)" not in text
+        assert "change it from a clean machine" not in text
+
+    def test_an_ordinary_account_does_not_need_the_sme(self, pack):
+        alert = EDR + "Device: portal-web-01\nuser=jsmith"
+        out, notes = check(pack, alert, revoke("jsmith"))
+        assert "confirm_with" not in out["containment"][0]
+        assert "DEVICE SME" not in cardlib.render_card(out, notes, pack)
+
+    def test_a_system_that_is_not_a_device_says_system_sme(self, pack, tool):
+        shown = replay(tool, "04_iis_worker_process.json")["visualization"]
+        assert "CONFIRM WITH SYSTEM SME for dealer_portal" in shown
+        assert "device SME" not in shown and "DEVICE SME" not in shown
+
+    def test_a_domain_account_on_an_appliance_is_not_local(self, pack):
+        alert = EDR + "Device: backup-01\nuser=CORP\\jsmith"
+        out, _ = check(pack, alert, revoke("CORP\\jsmith"))
+        assert "confirm_with" not in out["containment"][0]
+
+    def test_the_pack_can_say_a_system_keeps_its_own_accounts(self, pack):
+        site = copy.deepcopy(pack)
+        cardlib.systems_by_id(site)["portal_web"]["local_accounts"] = True
+        alert = EDR + "Device: portal-web-01\nuser=jsmith"
+        out, _ = check(site, alert, revoke("jsmith"))
+        assert out["containment"][0]["confirm_with"]["system"] == "portal_web"
+
+    def test_an_older_pack_still_gets_the_sme_steps(self, pack):
+        old = copy.deepcopy(pack)
+        del old["tools"]["actions"]["revoke_account"]["embedded_procedure"]
+        cardlib.systems_by_id(old)["edge_firewall"].pop("owner")
+        out, notes = check(old, FORTI, revoke("netadmin"))
+        text = cardlib.render_card(out, notes, old)
+        assert "no contact in prep, ask the incident lead" in text
+        assert "Do not change it yourself" in text
+        assert any("which SME" in g for g in cardlib.check_pack(old))
 
     def test_a_role_in_the_evidence_marks_an_administrator(self, pack):
         alert = EDR + "Device: portal-web-01\nuser=jsmith profile=super_admin"
@@ -740,12 +781,13 @@ class TestNoLockout:
         old["tools"]["actions"]["revoke_account"]["procedure"] = ["Lock the account"]
         assert any("lock you out" in g for g in cardlib.check_pack(old))
 
-    def test_credentials_come_before_the_block_on_the_blocking_device(self, pack):
-        out, _ = check(pack, FORTI, block("203.0.113.61"), revoke("netadmin"))
+    def test_the_block_comes_first_and_is_checked_after_the_reset(self, pack):
+        out, _ = check(pack, FORTI, revoke("netadmin"), block("203.0.113.61"))
         assert [i["action_id"] for i in out["containment"]] == [
-            "revoke_account",
             "block_source_ip",
+            "revoke_account",
         ]
+        assert "do not wait for a reset" in out["containment"][0]["recheck"]
 
 
 class TestReviewOfAlertOne:
@@ -790,3 +832,89 @@ class TestReviewOfAlertOne:
     def test_an_alert_with_no_time_is_not_flagged(self):
         now = datetime.now(UTC)
         assert cardlib.lookback_note("ago(1m)", "no time here 2026-99-99T99:99", now) is None
+
+    @pytest.mark.parametrize(
+        ("query", "flagged"),
+        [
+            ("between (datetime(2026-12-18T01:40:00Z) .. datetime(2026-12-18T02:15))", True),
+            ("between (datetime(2026-12-17T11:00:00Z) .. now())", False),
+            ("ago(2h)", False),
+        ],
+    )
+    def test_alert_times_without_a_zone_are_flagged(self, query, flagged):
+        assert bool(cardlib.zone_note(query, FORTI)) is flagged
+
+    def test_alert_times_with_a_zone_are_not(self):
+        query = "datetime(2026-12-18T01:40:00Z)"
+        assert cardlib.zone_note(query, "at 2026-12-18T01:42:07Z") is None
+
+
+class TestDisruptionOptions:
+    def test_every_demo_system_states_every_option(self, pack):
+        for sid in cardlib.systems_by_id(pack):
+            options = cardlib.disruption_options(pack, sid)
+            assert [o for o in options if o["state"] == "unknown"] == [], sid
+
+    def test_options_come_before_the_recommendation(self, pack):
+        out, notes = check(pack, FORTI, block("203.0.113.61"))
+        text = cardlib.render_card(out, notes, pack)
+        assert text.index("Options for edge_firewall") < text.index("for 24h")
+        assert "Edge firewall policy (layer 4-7), the SOC can change it" in text
+
+    def test_a_saas_service_is_handled_at_the_account(self, tool):
+        data = replay(tool, "07_service_principal_admin.json")
+        assert data["card"]["unavailable"][0]["action_id"] == "block_source_ip"
+        assert "NOT POSSIBLE, block source address" in data["visualization"]
+        assert "Instead: Reset credential, keep the account" in data["visualization"]
+
+    def test_an_unknown_system_gets_the_caveat(self, pack):
+        alert = "Source: F5 WAF\nhost=hr-intranet-03 src_ip=198.51.100.23 attack"
+        out, notes = check(pack, alert, block("198.51.100.23"))
+        assert "network protection device" in out["containment"][0]["depends_on"]
+        assert "DEPENDS ON" in cardlib.render_card(out, notes, pack)
+
+    def test_a_held_action_says_what_it_depends_on(self, tool):
+        shown = tool.execute(
+            {"alert_text": example("unknown_host_alert.txt")}, ctx()
+        ).result["visualization"]
+        assert "DEPENDS ON: The host must run an EDR agent" in shown
+
+    def test_a_control_the_soc_cannot_change_names_who_can(self, pack):
+        alert = "Source: Entra ID\ntenant ispdemo-tenant src_ip=198.51.100.23"
+        out, notes = check(pack, alert, block("198.51.100.23"))
+        text = cardlib.render_card(out, notes, pack)
+        assert "Conditional Access named locations (layer 7), ask Identity" in text
+
+    def test_only_a_reversible_low_disruption_action_is_a_candidate(self, pack):
+        found = {
+            (sid, o["action_id"])
+            for sid in cardlib.systems_by_id(pack)
+            for o in cardlib.disruption_options(pack, sid)
+            if o.get("automation_candidate")
+        }
+        assert ("edge_firewall", "block_source_ip") in found
+        assert {aid for _, aid in found} == {"block_source_ip"}
+        assert not {s for s, _ in found} & {"m365_tenant", "msp_backup_app", "aws_prod"}
+
+    def test_an_older_pack_loads_and_shows_the_caveat(self, pack):
+        old = copy.deepcopy(pack)
+        del old["systems"]["controls"]
+        for s in old["systems"]["systems"]:
+            s.pop("disruption")
+        old["tools"]["actions"]["block_source_ip"].pop("needs")
+        out, notes = check(old, FORTI, block("203.0.113.61"))
+        assert "network protection device" in out["containment"][0]["depends_on"]
+        assert "not recorded in prep" in cardlib.render_card(out, notes, old)
+        assert any("disruption does not say" in g for g in cardlib.check_pack(old))
+
+    def test_the_model_sees_the_options_first(self, tool):
+        llm = FakeLLM(json.dumps(good_card()))
+        tool.execute({"alert_text": FORTI}, ctx(llm))
+        assert '"disruption_options":{"edge_firewall"' in str(vars(llm))
+
+    def test_repeated_steps_are_printed_once(self, pack):
+        out, notes = check(pack, FORTI, revoke("netadmin"), revoke("svc-ldapsync"))
+        text = cardlib.render_card(out, notes, pack)
+        assert text.count("Confirm with the SME: the rotation") == 1
+        assert "Steps: the same as for netadmin above" in text
+        assert text.count("CONFIRM WITH DEVICE SME") == 2

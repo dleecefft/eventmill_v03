@@ -64,6 +64,25 @@ CONFIDENCE = ("high", "lower")
 
 NOT_IN_PREP = "not in prep, verify"
 HOST_ACTIONS = ("edr_isolate_host", "take_down_application")
+# Appliances whose local accounts are kept by their own experts, not the SOC.
+DEVICE_TYPES = ("network_device", "hypervisor", "ot_controller", "backup")
+# What an action depends on, for packs that do not say.
+ACTION_NEEDS = {
+    "edge": "The traffic must pass through a network protection device the SOC can "
+    "update, such as a layer 4-7 firewall, WAF or proxy. If it does not, as with most "
+    "SaaS services, act on the account instead",
+    "account": "Someone with rights in the system that owns the account must make the "
+    "change",
+    "host": "The host must run an EDR agent the SOC can command",
+    "application": "The application's owner must have a way to stop it",
+}
+EMBEDDED_STEPS = (
+    "Confirm with the SME: the rotation options, the alternate admin accounts, "
+    "and what else uses this credential. Do not change it yourself",
+    "Ask the SME to end its open sessions first, VPN tunnels included",
+    "Do not wait for the reset: carry on with the other actions on this card",
+    "Record who you spoke to, the time and what was agreed in the case",
+)
 MODEL_PROPOSED = "model-proposed, untested"
 ANALYST_REPORTED = "analyst-reported, not run by First Moves"
 
@@ -188,6 +207,91 @@ def alert_sources(pack: dict[str, Any]) -> list[dict[str, Any]]:
     return pack["tools"].get("alert_sources") or []
 
 
+def has_local_accounts(system: dict[str, Any]) -> bool:
+    """Whether accounts on it are usually its own, kept by the people who run it."""
+    said = system.get("local_accounts")
+    return said if isinstance(said, bool) else system.get("type") in DEVICE_TYPES
+
+
+def disruption_option(
+    pack: dict[str, Any], sid: str | None, action_id: str
+) -> dict[str, Any]:
+    """Whether an action is possible on a system, and through which control."""
+    system = systems_by_id(pack).get(sid or "", {})
+    stated = system.get("disruption")
+    name = stated.get(action_id) if isinstance(stated, dict) else None
+    if name == "none":
+        return {"state": "none"}
+    controls = pack["systems"].get("controls")
+    control = controls.get(name) if isinstance(controls, dict) and name else None
+    if not isinstance(control, dict):
+        return {"state": "unknown"}
+    action = actions(pack).get(action_id, {})
+    soc = control.get("soc_can_change") is True
+    return {
+        "state": "available",
+        "control": name,
+        "name": control.get("name") or name,
+        "layer": control.get("layer"),
+        "soc_can_change": soc,
+        "owner": control.get("owner") or system.get("owner"),
+        "automation_candidate": (
+            soc
+            and control.get("automatable") is True
+            and action.get("reversible") is True
+            and action.get("disruption") == "low"
+        ),
+    }
+
+
+def disruption_options(pack: dict[str, Any], sid: str | None) -> list[dict[str, Any]]:
+    """Every action for a system, least disruptive first, protected ones marked."""
+    own = [
+        entry
+        for entry in protected_entries(pack)
+        if entry.get("kind") == "system" and entry["match"] == sid
+    ]
+    found = [
+        dict(
+            disruption_option(pack, sid, aid),
+            action_id=aid,
+            label=act.get("label", aid),
+            protected=any("*" in e["blocks"] or aid in e["blocks"] for e in own),
+        )
+        for aid, act in actions(pack).items()
+    ]
+    order = ("low", "medium", "high")
+    acts = actions(pack)
+    return sorted(
+        found,
+        key=lambda o: (
+            order.index(acts[o["action_id"]].get("disruption"))
+            if acts[o["action_id"]].get("disruption") in order
+            else len(order)
+        ),
+    )
+
+
+def options_for_prompt(pack: dict[str, Any], text: str) -> dict[str, Any]:
+    """The disruption options of every system the evidence names."""
+    out: dict[str, Any] = {}
+    for sid, _ in find_hosts(text, pack):
+        out[sid] = {
+            o["action_id"]: (
+                "protected, never"
+                if o["protected"]
+                else (
+                    f"{o['name']}, "
+                    + ("SOC can change" if o["soc_can_change"] else "owner must change")
+                    if o["state"] == "available"
+                    else {"none": "not possible"}.get(o["state"], "not recorded")
+                )
+            )
+            for o in disruption_options(pack, sid)
+        }
+    return out
+
+
 def action_scope(action_id: str, action: dict[str, Any]) -> str:
     if action.get("scope"):
         return action["scope"]
@@ -288,6 +392,29 @@ def check_pack(pack: dict[str, Any]) -> list[str]:
                     f"system {sid}: credential for {link['system_id']} has no "
                     "'credential' name, so a card can only say find it first"
                 )
+        if not s.get("owner") and (
+            has_local_accounts(s)
+            or any(link.get("credentials_on_host") for link in s.get("talks_to", []))
+        ):
+            gaps.append(
+                f"system {sid}: holds its own or stored accounts but has no owner, so a "
+                "card cannot say which SME to confirm with"
+            )
+        stated = s.get("disruption")
+        stated = stated if isinstance(stated, dict) else {}
+        silent = [a for a in acts if a not in stated]
+        if silent:
+            gaps.append(
+                f"system {sid}: disruption does not say how to do {', '.join(silent)}; "
+                "name a control, or \"none\" if it is not possible"
+            )
+        for a, control in stated.items():
+            if control != "none" and control not in (
+                pack["systems"].get("controls") or {}
+            ):
+                gaps.append(f"system {sid}: disruption {a} names unknown control {control}")
+            if control == "none" and a in s.get("permitted_actions", []):
+                gaps.append(f"system {sid}: {a} is permitted but disruption says none")
         if s.get("owner") and s["owner"] not in owners:
             gaps.append(f"system {sid}: owner {s['owner']} not in contacts")
         dnd = s.get("do_not_disrupt")
@@ -1389,22 +1516,48 @@ def _credential_link(
     return next((f for f in found if f[0] == holder), found[0] if found else None)
 
 
+def account_sme(
+    name: str,
+    sid: str | None,
+    link: tuple[str, dict[str, Any]] | None,
+    pack: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Who to confirm with when an account lives in a device or a stored setting."""
+    system = link[0] if link else sid
+    entry = systems_by_id(pack).get(system or "")
+    if not entry:
+        return None
+    if not link and ("\\" in name or "@" in name or not has_local_accounts(entry)):
+        return None
+    contact = pack["contacts"].get("owners", {}).get(entry.get("owner") or "", {})
+    return {
+        "role": "device SME" if entry.get("type") in DEVICE_TYPES else "system SME",
+        "system": system,
+        "name": contact.get("name"),
+        "how_to_reach": contact.get("how_to_reach"),
+    }
+
+
 def lockout_risk(
-    name: str, text: str, link: tuple[str, dict[str, Any]] | None
+    name: str,
+    text: str,
+    link: tuple[str, dict[str, Any]] | None,
+    sme: dict[str, Any] | None,
 ) -> str | None:
     """Why changing this credential could cut the organisation off."""
     risks = []
     if any(_ADMIN_NAME.search(f) for f in _account_forms(name)) or any(
         _named_in(name, line) and _ADMIN_ROLE.search(line) for line in text.splitlines()
     ):
+        who = f"the {sme['role']}" if sme else "its owner"
         risks.append(
-            "looks like an administrator. Prove another admin login works before you "
-            "change it, and disable it only if the attacker created it"
+            f"looks like an administrator. Confirm an alternate admin account with {who} "
+            "before anything changes, and disable it only if the attacker created it"
         )
     if link:
         risks.append(
-            f"{link[0]} stores it to reach {link[1].get('system_id')}. Update it "
-            "there too, or that link stops"
+            f"{link[0]} stores it to reach {link[1].get('system_id')}. It must be "
+            "updated there too, or that link stops"
         )
     return "; ".join(risks) or None
 
@@ -1432,6 +1585,33 @@ def lookback_note(query: str, alert_text: str, now: datetime) -> str | None:
         f"({max(times):%Y-%m-%d %H:%M}). Search around that time instead: an empty "
         "result here proves nothing. (Disregard this time warning if you are using a "
         "test alert)"
+    )
+
+
+def zone_note(query: str, alert_text: str) -> str | None:
+    """Say so when fixed search times rest on alert times that carry no zone."""
+
+    def times(text: str) -> list[datetime]:
+        found = []
+        for day, clock, _ in _ALERT_TIME.findall(text):
+            try:
+                found.append(datetime.fromisoformat(f"{day}T{clock[:5]}"))
+            except ValueError:
+                continue
+        return found
+
+    alert, asked = times(alert_text), times(query)
+    if (
+        not alert
+        or not asked
+        or any(zone for _, _, zone in _ALERT_TIME.findall(alert_text))
+        or min(asked) <= min(alert) - timedelta(hours=14)
+        and re.search(r"\bnow\b", query, re.I)
+    ):
+        return None
+    return (
+        "the alert's times carry no time zone. If the device logs local time this "
+        "window is hours off: start 14 hours earlier and search up to now"
     )
 
 
@@ -1588,6 +1768,10 @@ def validate_card(
         if late:
             fc["time_note"] = late
             notes.append("the check's time window misses the alert")
+        unzoned = zone_note(str(fc.get("query") or ""), alert_text)
+        if unzoned:
+            fc["zone_note"] = unzoned
+            notes.append("the alert gives no time zone; the check's times may be off")
         tid = fc.get("tool_id")
         if tid and tid not in tools:
             fc["tool_note"] = f"tool '{tid}' is {NOT_IN_PREP}"
@@ -1640,6 +1824,7 @@ def validate_card(
     kept: list[dict[str, Any]] = []
     withheld: list[dict[str, Any]] = []
     blocked: list[dict[str, Any]] = []
+    unavailable: list[dict[str, Any]] = []
     escalate: list[str] = []
     unnamed: list[str] = []
 
@@ -1738,7 +1923,10 @@ def validate_card(
                         item["system"] = system_target
                     else:
                         system_target = None
-                risk = lockout_risk(target, evidence_text, link)
+                sme = account_sme(target, sid, link, pack)
+                if sme:
+                    item["confirm_with"] = sme
+                risk = lockout_risk(target, evidence_text, link, sme)
                 if risk:
                     item["lockout_risk"] = risk
             if any(_same_account(target, c) for c in contained):
@@ -1800,6 +1988,31 @@ def validate_card(
                 f"{aid} on {target} blocked by the pack: {hit.get('reason', '')}"
             )
             return
+        where = sid if scope == "edge" else (system_target or sid)
+        option = disruption_option(pack, where, aid)
+        if option["state"] == "none":
+            others = [
+                o
+                for o in disruption_options(pack, where)
+                if o["state"] != "none" and not o["protected"]
+            ]
+            on_account = [
+                o for o in others if action_scope(o["action_id"], acts[o["action_id"]]) == "account"
+            ]
+            unavailable.append(
+                {
+                    "action_id": aid,
+                    "target": target,
+                    "system": where,
+                    "instead": [o["label"] for o in on_account or others],
+                }
+            )
+            notes.append(f"{aid} is not possible for {where}: its disruption options say so")
+            return
+        if option["state"] == "available":
+            item["through"] = option
+        else:
+            item["depends_on"] = act.get("needs") or ACTION_NEEDS.get(scope, "")
         if not floor:
             verdicts = act.get("accepted_verdicts") or ["intrusion"]
             evidence = act.get("accepted_evidence") or ["host_internal"]
@@ -1961,11 +2174,17 @@ def validate_card(
         escalate.append(
             f"{extra.get('action_id')} on {extra.get('target')} (over the per-card budget)"
         )
+    # The most easily reversed step goes first; nothing else has to wait for it.
+    kept.sort(
+        key=lambda i: action_scope(i["action_id"], acts[i["action_id"]]) != "edge"
+    )
     if (systems.get(sid) or {}).get("type") == "network_device":
-        # The intruder may administer the device that does the blocking.
-        kept.sort(
-            key=lambda i: action_scope(i["action_id"], acts[i["action_id"]]) == "edge"
-        )
+        for i in kept:
+            if action_scope(i["action_id"], acts[i["action_id"]]) == "edge":
+                i["recheck"] = (
+                    f"Do this now, do not wait for a reset. The intruder may administer "
+                    f"{sid}, so check the block is still there after the reset"
+                )
     if escalate:
         notes.append("held for the incident lead: " + "; ".join(escalate))
     if unnamed and not any(
@@ -1978,6 +2197,8 @@ def validate_card(
     card["withheld"] = withheld
     card["blocked_by_pack"] = blocked
     card["do_not"] = _standing_do_nots()
+    card["unavailable"] = unavailable
+    card["disruption"] = {"system": sid, "options": disruption_options(pack, sid)}
     card["escalate_to_incident_lead"] = escalate
 
     # Decision and state follow from what survived.
@@ -2002,6 +2223,9 @@ def validate_card(
         if model_wanted_contain:
             why_not = [w["needs"] for w in withheld] + [
                 f"{b['action_id']} blocked by the pack" for b in blocked
+            ]
+            why_not += [
+                f"{u['action_id']} is not possible for {u['system']}" for u in unavailable
             ]
             reason = (
                 "Not contained: "
@@ -2135,6 +2359,44 @@ def _target_names(
     return ", ".join(names) if names else str(target)
 
 
+def _through(option: dict[str, Any], owners: dict[str, Any]) -> str:
+    text = option["name"]
+    if option.get("layer"):
+        text += f" (layer {option['layer']})"
+    if option["soc_can_change"]:
+        return text + ", the SOC can change it"
+    who = owners.get(option.get("owner") or "", {})
+    if not who:
+        return text + ", the SOC cannot change it: ask the system's owner"
+    return f"{text}, ask {who.get('name')} ({who.get('how_to_reach', '')})"
+
+
+def _options_lines(card: dict[str, Any], owners: dict[str, Any]) -> list[str]:
+    """What can be done to the system at all, before what is recommended."""
+    disruption = card.get("disruption") or {}
+    options = disruption.get("options") or []
+    if (card.get("assessment") or {}).get("verdict") == "not_hostile" or not options:
+        return []
+    sid = disruption.get("system")
+    if all(o["state"] == "unknown" for o in options):
+        return [
+            f"   Options for {sid or 'this system'}: not recorded in prep, so each "
+            "action below says what it depends on"
+        ]
+    out = [f"   Options for {sid}, least disruptive first:"]
+    for o in options:
+        if o["protected"]:
+            text = "protected, never"
+        elif o["state"] == "available":
+            text = _through(o, owners)
+            if o["automation_candidate"]:
+                text += ". Reversible: candidate for automation"
+        else:
+            text = "not possible" if o["state"] == "none" else "not recorded in prep"
+        out.append(f"     {o['label']}: {text}")
+    return out
+
+
 def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) -> str:
     acts = actions(pack)
     systems = systems_by_id(pack)
@@ -2246,7 +2508,7 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             out.append(f"   If positive: {fc['if_positive']}")
         if fc.get("if_negative"):
             out.append(f"   If negative: {fc['if_negative']}")
-        for k in ("time_note", "tool_note", "field_note"):
+        for k in ("time_note", "zone_note", "tool_note", "field_note"):
             if fc.get(k):
                 out.append(f"   ! {fc[k]}")
         if fc.get("then"):
@@ -2258,8 +2520,10 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     out.append("3. CONTAIN NOW" if card.get("containment") else "3. CONTAINMENT")
     if card.get("lockout_note"):
         out.append(f"   ! {card['lockout_note']}")
+    out += _options_lines(card, owners)
     if not card.get("containment"):
         out.append("   Nothing to do now.")
+    shown_steps: dict[tuple[Any, ...], str] = {}
     for item in card.get("containment", []):
         act = acts.get(item.get("action_id"), {})
         target = item.get("target")
@@ -2269,23 +2533,51 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         )
         if item.get("why"):
             out.append(f"     Why: {item['why']}")
-        if item.get("capability_basis"):
+        sme = item.get("confirm_with")
+        steps = act.get("procedure", [])
+        if sme:
+            steps = act.get("embedded_procedure") or EMBEDDED_STEPS
+        same = (item.get("action_id"), item.get("capability_basis"), *steps)
+        first = shown_steps.setdefault(same, str(target))
+        if item.get("capability_basis") and first == target:
             out.append(f"     Fits: {item['capability_basis']}")
-        if act.get("stops"):
+        if act.get("stops") and first == target:
             out.append(f"     Stops: {act['stops']}")
+        if item.get("recheck"):
+            out.append(f"     ! {item['recheck']}")
+        if item.get("depends_on"):
+            out.append(f"     ! DEPENDS ON: {item['depends_on']}")
+        if item.get("through") and not sme:
+            out.append(f"     Through: {_through(item['through'], owners)}")
         if item.get("lockout_risk"):
             out.append(f"     ! LOCKOUT RISK: {item['lockout_risk']}")
         if item.get("note"):
             out.append(f"     ! {item['note']}")
         if act:
             approver = act.get("approver", "analyst")
+            if sme:
+                who = sme.get("name") or "no contact in prep, ask the incident lead"
+                how = f" ({sme['how_to_reach']})" if sme.get("how_to_reach") else ""
+                out.append(
+                    f"     CONFIRM WITH {sme['role'].upper()} for {sme['system']}: {who}{how}"
+                )
             if approver != "analyst":
                 out.append(f"     Approver: {approver}. CALL NOW: {lead_txt}")
-            else:
+            elif not sme:
                 out.append("     Approver: you (analyst)")
+            if first != target:
+                out.append(f"     Steps: the same as for {first} above")
+                continue
             out.append(f"     Preserve first: {act.get('preserve_first', '')}")
-            for n, step in enumerate(act.get("procedure", []), 1):
+            for n, step in enumerate(steps, 1):
                 out.append(f"       {n}. {step}")
+    for u in card.get("unavailable", []):
+        label = acts.get(u["action_id"], {}).get("label", u["action_id"])
+        instead = " or ".join(u.get("instead") or []) or "ask the system's owner"
+        out.append(
+            f"   - NOT POSSIBLE, {label.lower()}: {_target_names(u['target'], systems)}. "
+            f"{u['system']} has no such control. Instead: {instead}"
+        )
     forbidden: dict[tuple[str, str], dict[str, Any]] = {}
     for b in card.get("blocked_by_pack", []) + card.get("do_not", []):
         what = acts.get(b["action_id"], {}).get("label", b["action_id"]).lower()
@@ -2320,6 +2612,8 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             )
             out.append(f"   - {act.get('label', w.get('action_id'))}: {shown}")
             out.append(f"     Not now: {w.get('needs', '')}")
+            if w.get("depends_on"):
+                out.append(f"     ! DEPENDS ON: {w['depends_on']}")
     for e in card.get("escalate_to_incident_lead", []):
         out.append(f"   - HELD for incident lead ({lead_txt}): {e}")
 

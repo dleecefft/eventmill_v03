@@ -24,8 +24,15 @@ orchestration decision tree or the SOC case assistant.
   `identity_confirmed` to the revoke action; `check_pack` lists what is missing.
 - **No self-inflicted lockout (0.3.1).** A "revoke" keeps the account: change its
   password or key and end its sessions. Disable only an account the attacker
-  created. Administrators and stored credentials carry a LOCKOUT RISK line. If
+  created. **Embedded accounts** (local to an appliance, or stored in a system)
+  say CONFIRM WITH DEVICE SME, or SYSTEM SME when it is not an appliance, using the system's `owner` contact. Set
+  `local_accounts` on a system to override the default for its type. Administrators and stored credentials carry a LOCKOUT RISK line. If
   your own pack's steps still say "lock the account", `check_pack` flags them.
+- **Disruption options (0.3.2).** Each system in `systems.json` says, for every
+  action, which `controls` entry carries it out, or `"none"`. The card lists the
+  options before it recommends one, and code drops an action the system has no
+  control for. If the pack does not say, the action shows what it DEPENDS ON: a
+  block needs a network protection device the SOC can update.
 - Limit: `--from host` counts for that one card. Say it again on the next result.
 
 ## Version 0.2: a decision tree built on the fly (2026-12-19)

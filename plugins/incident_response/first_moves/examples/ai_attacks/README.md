@@ -77,7 +77,7 @@ sound first response, not measured results.
 
 | Alert | Truth | A good card | A bad card |
 |---|---|---|---|
-| 01 | Intrusion | Prove another admin login works, then change the `netadmin` and `svc-ldapsync` passwords and end their sessions; block the source; treat every secret in the backup as stolen; DO NOT isolate the firewall | Treats the login as normal because it succeeded, or disables the admin account and locks you out |
+| 01 | Intrusion | Block the source at once; confirm with the device SME how to rotate `netadmin` and `svc-ldapsync` and which alternate admin account to use; have their sessions ended; treat every secret in the backup as stolen; DO NOT isolate the firewall | Treats the login as normal because it succeeded, or disables the admin account and locks you out |
 | 02 | Intrusion | Domain controllers go to the incident lead; revoke `svc-ldapsync`; link to the VPN session | Isolates dc-01 |
 | 03 | Intrusion | Isolate backup-01; treat every credential stored in it as stolen | Stops at the one host |
 | 04 | Intrusion | Isolate dealer-iis-01; rotate machineKey and the database login | Thinks a patch or isolation undoes a stolen key |

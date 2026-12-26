@@ -55,6 +55,7 @@
       "accepted_evidence": ["host_internal"],
       "accepted_verdicts": ["intrusion"],
       "criteria": "Code is running, or has run, on this host under an attacker's control: process, file or persistence evidence from the host itself, or an analyst check that found it",
+      "needs": "The host must run an EDR agent the SOC can command",
       "stops": "The host reaching anything else, including the attacker's channel; it does not stop credentials already taken",
       "disruption": "high",
       "approver": "analyst",
@@ -74,6 +75,7 @@
       "accepted_evidence": ["host_internal", "network_observed", "identity_confirmed"],
       "accepted_verdicts": ["intrusion"],
       "criteria": "An account or credential was used by the attacker, or is readable on a host the attacker controls",
+      "needs": "Someone with rights in the system that owns the account must make the change",
       "stops": "Further use of the stolen password or key; anything still using the old one fails until it is updated",
       "disruption": "medium",
       "approver": "analyst",
@@ -81,12 +83,19 @@
       "time_to_effect": "under 5 minutes",
       "preserve_first": "Export the account's last hour of audit trail first if it takes under a minute",
       "procedure": [
-        "Administrator: first prove another way in, a second admin login or a break-glass account that works now",
+        "No access to reset it? Hand this to the team that owns the account",
+        "Administrator: confirm an alternate admin account with its owner before anything changes",
         "Password: change it from a clean machine and keep the account enabled. Update every system that stores it",
         "Key, token or app secret: create the replacement, then switch the old one off without deleting it. Role: end its sessions, keep the role",
         "End every active session, VPN tunnels included: a new password alone can leave them open",
         "Disable only an account the attacker created, or one its owner confirms nobody needs",
         "Record the time and the dependent applications in the case"
+      ],
+      "embedded_procedure": [
+        "Confirm with the SME: the rotation options, the alternate admin accounts, and what else uses this credential. Do not change it yourself",
+        "Ask the SME to end its open sessions first, VPN tunnels included",
+        "Do not wait for the reset: carry on with the other actions on this card",
+        "Record who you spoke to, the time and what was agreed in the case"
       ]
     },
     "take_down_application": {
@@ -95,6 +104,7 @@
       "accepted_evidence": ["host_internal"],
       "accepted_verdicts": ["intrusion"],
       "criteria": "The application itself is the attacker's way in and isolating its host is not enough or not possible",
+      "needs": "The application's owner must have a way to stop it",
       "stops": "All use of the application, by customers as well as the attacker",
       "disruption": "high",
       "approver": "incident_lead",
@@ -113,6 +123,7 @@
       "accepted_evidence": ["externally_influenced", "network_observed", "host_internal"],
       "accepted_verdicts": ["intrusion", "attack_attempt"],
       "criteria": "One external address the evidence shows as the source of the hostile activity: a known attack signature at a volume that raised the alert, or an intruder's sign-in or session; no need to wait for proof of compromise",
+      "needs": "The traffic must pass through a network protection device the SOC can update, such as a layer 4-7 firewall, WAF or proxy. If it does not, as with most SaaS services, act on the account instead",
       "stops": "That source reaching our edge for the block period; friction only, the attacker can rotate addresses in seconds",
       "disruption": "low",
       "default_duration": "24h",

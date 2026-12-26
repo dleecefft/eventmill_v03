@@ -17,7 +17,8 @@ Plan: `docs/plans/2026-12-22-first-moves-response-policy.md`. Phases 2 and 3 are
 
 A live Helium run of alert 01 on v03 gave the right decision, but the steps for `netadmin` began "Lock the account". Following them on a firewall admin during an intrusion can lock the organisation out of its own firewall.
 
-- `revoke_account` keeps its ID but now means: prove another way in, change the password or key, end the sessions, keep the account. Disabling is only for an account the attacker created.
+- `revoke_account` keeps its ID but now means: confirm an alternate admin account with its owner, change the password or key, end the sessions, keep the account. Disabling is only for an account the attacker created.
+- Embedded accounts, meaning local to an appliance or stored in a system's settings, say CONFIRM WITH DEVICE SME (SYSTEM SME when it is not an appliance) about rotation options and alternate admin accounts. SOC analysts often cannot reset them, and SMEs maintain them. The contact is the system's `owner`. Firewalls, hypervisors, controllers and backup servers count as appliances; `local_accounts` on a system overrides that.
 - A LOCKOUT RISK line marks administrators, and credentials another system stores. Model wording that says to disable, lock or delete an account is flagged on the card.
 - Isolating and blocking steps now begin with "is this your own way in?".
 - `check_pack` flags an own pack whose account steps start with lock, disable, delete, suspend or remove.
@@ -27,10 +28,24 @@ Found in the same review:
 - A credential named in `systems.json` was called "not in prep", and the two stricter `unknown_target` policies would have held it back.
 - DO NOT lines now appear for a protected target in the alert, even if nobody proposed the action.
 - A query that looks back from now and misses the alert is flagged. An empty result from it proves nothing. Times without a zone are read as UTC. The warning says to disregard it for test alerts, which carry old dates.
-- On a network device, credentials come before the block, because the intruder may administer the device doing the blocking.
 - The block criteria now cover an intruder's own address, not only attack signatures.
 
 The prompt changed for lockout, stolen configurations, ordering and time windows. No model has been called with it.
+
+## 0.3.2, 2026-12-26: disruption options come before the recommendation
+
+The second live run of alert 01 put the block after the password reset. The reset may wait for an SME, and the block is the most easily reversed step. The tool also never asked whether a block was possible: an IP block does nothing for a SaaS service that exposes no IP filter.
+
+- `systems.json` has `controls` (where a disruption is made, its layer, whether the SOC can change it, whether it has an API) and a `disruption` entry per system naming the control for every action, or `"none"`.
+- The model receives the options of the systems the alert names, and the card prints them before recommending. Code drops an action with no control and names the alternative, usually the account.
+- Not recorded, or a system outside the pack: the action stays, with what it DEPENDS ON.
+- The block goes first and never waits for a reset. On a network device it adds: check the block is still there after the reset.
+- A block through a control the SOC can change and automate is shown as a candidate for automation. Nothing is executed.
+- Fixed search times are flagged when the alert's own times carry no zone. Repeated steps print once.
+
+Alert 07 changes: its block is now NOT POSSIBLE, because the demo backup provider is SaaS. Demo control values are examples, not claims about those products. No model has been called with the new prompt.
+
+Decisions behind this are recorded in `docs/adr/0002-the-model-assesses-code-authorises.md` and `docs/adr/0003-disruption-options-before-recommendations.md`.
 
 ## Behaviour to expect
 

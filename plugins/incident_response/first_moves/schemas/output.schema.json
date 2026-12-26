@@ -257,6 +257,17 @@
           },
           "description": "Actions that wait for the check: each carries 'needs', what evidence would justify it."
         },
+        "disruption": {
+          "type": "object",
+          "description": "What can be done to the card's system, least disruptive first: state (available, none, unknown), control, whether the SOC can change it, automation_candidate."
+        },
+        "unavailable": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Proposed actions the system has no control for, with what to do instead."
+        },
         "do_not": {
           "type": "array",
           "items": {

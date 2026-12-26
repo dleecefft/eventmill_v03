@@ -89,7 +89,7 @@ class FirstMoves:
     def metadata(self) -> dict[str, Any]:
         return {
             "tool_name": "first_moves",
-            "version": "0.3.1",
+            "version": "0.3.2",
             "pillar": "incident_response",
         }
 
@@ -249,7 +249,12 @@ class FirstMoves:
                 alert_text,
                 cardlib.compact_pack_text(pack),
                 payload.get("analyst_note"),
-                parsed_facts=facts,
+                parsed_facts=dict(
+                    facts,
+                    disruption_options=cardlib.options_for_prompt(
+                        pack, f"{alert_text}\n{check_result or ''}"
+                    ),
+                ),
                 policy=pack.get("policy"),
                 prior_card=prior_card,
                 check_result=check_result,
