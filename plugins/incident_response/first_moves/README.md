@@ -25,7 +25,7 @@ orchestration decision tree or the SOC case assistant.
 - **No self-inflicted lockout (0.3.1).** A "revoke" keeps the account: change its
   password or key and end its sessions. Disable only an account the attacker
   created. **Embedded accounts** (local to an appliance, or stored in a system)
-  say CONFIRM WITH DEVICE SME, or SYSTEM SME when it is not an appliance, using the system's `owner` contact. Set
+  say CONFIRM WITH DEVICE SME, or SYSTEM SME when it is not an appliance, using the system's `owner` contact. For a stored account the card also names the people who run the system it logs in to, because only they can reset it. Set
   `local_accounts` on a system to override the default for its type. Administrators and stored credentials carry a LOCKOUT RISK line. If
   your own pack's steps still say "lock the account", `check_pack` flags them.
 - **Disruption options (0.3.2).** Each system in `systems.json` says, for every
@@ -45,6 +45,9 @@ orchestration decision tree or the SOC case assistant.
 - **Delay on the card (0.3.4).** Under each check the card says how late its evidence
   arrives. If the alert's own events are not due yet it says TOO EARLY and when to run
   the check again. It changes no assessment and holds back no action.
+- **After the first full sequence test (0.3.5).** The database check counts activity from
+  the application server too. When code holds back part of what the model proposed, the
+  decision line says what to do now and what not yet.
 - **Model usage on the card (0.3.4).** The last lines show the model, calls, seconds,
   tokens and estimated cost. The same totals are in `model_usage` in the JSON result.
 - Limit: `--from host` counts for that one card. Say it again on the next result.

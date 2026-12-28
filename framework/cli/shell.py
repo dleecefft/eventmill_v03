@@ -851,6 +851,7 @@ class EventMillShell(cmd.Cmd):
         description = arg.strip() if arg else ""
         session = self.session_manager.new_session(description=description)
         self._conversation_history.clear()
+        self._first_moves_last = None
         
         # Initialize artifact registry for session
         self.artifact_registry = ArtifactRegistry(
@@ -885,6 +886,7 @@ class EventMillShell(cmd.Cmd):
         session = self.session_manager.load_session(session_id)
         if session:
             self._conversation_history.clear()
+            self._first_moves_last = None
             # Initialize artifact registry
             self.artifact_registry = ArtifactRegistry(
                 artifacts_path=self.workspace_path / "artifacts",
@@ -3788,6 +3790,21 @@ class EventMillShell(cmd.Cmd):
     PASTE_GAP_S = 0.4
     # Prefixes an analyst may type on the first line of a paste.
     _ALERT_PREFIX = re.compile(r"^(?:run\s+first_moves|first_moves|alert)\b\s*", re.I)
+    # A paste that starts with a whole command: its options are the analyst's own
+    # words, not part of the alert.
+    _PASTED_COMMAND = re.compile(
+        r"^(?:(?P<alert>(?:run\s+first_moves|first_moves|alert)\s+)"
+        r"(?=--(?:note|contained|no-llm|file)\b)"
+        r"|(?P<result>result(?:\s+(?=--(?:from|contained|no-llm)\b)|\s*$)))",
+        re.I,
+    )
+    # The closing quote must end a word, so an unclosed note cannot run on to the
+    # first quote inside a pasted JSON alert.
+    _NOTE = re.compile(
+        r"--note\s+(?:\"([^\"]*)\"(?=\s|$)|'([^']*)'(?=\s|$)"
+        r"|\u201c([^\u201d]*)\u201d(?=\s|$)|([^\s\"'\u201c]\S*))\s*(.*)$",
+        re.S,
+    )
 
     def do_alert(self, arg: str) -> None:
         """Paste an alert and get First Moves: contain now or check first, in seconds.
@@ -3802,7 +3819,9 @@ class EventMillShell(cmd.Cmd):
           alert <one line>         a short alert title or summary
           alert --file <path|id>   a file on disk, or a loaded artifact id or name
           alert --no-llm ...       pack rules only, no model call
-          alert --note "<text>" .. trusted context, e.g. "portal-web-01 already isolated"
+          alert --note "<text>" .. trusted context, e.g. "portal-web-01 already isolated".
+                                   Press Enter and paste the alert, or paste the
+                                   command and the alert together
           alert --contained portal-web-01,peer-app-01 ...
                                    what is already contained; a lower-confidence
                                    card keeps it that way and never releases it
@@ -3821,21 +3840,27 @@ class EventMillShell(cmd.Cmd):
         raw = arg.strip()
         use_llm = True
         note = None
-        raw, contained = self._take_contained_flag(raw)
-        if raw.startswith("--no-llm"):
-            use_llm = False
-            raw = raw[len("--no-llm"):].strip()
-        raw, more = self._take_contained_flag(raw)
-        contained = contained or more
-        if raw.startswith("--note"):
-            # Not shlex: POSIX splitting eats the backslashes of a Windows path
-            # in a following --file.
-            m = re.match(r"--note\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))\s*(.*)$", raw, re.S)
-            if not m:
-                print('  Usage: alert --note "<text>" [--file <path|id>]')
-                return
-            note = next(g for g in m.groups()[:3] if g is not None)
-            raw = m.group(4).strip()
+        contained = None
+        while True:
+            raw, names = self._take_contained_flag(raw)
+            contained = names or contained
+            if re.match(r"--no-llm(\s|$)", raw):
+                use_llm, raw = False, raw[len("--no-llm"):].strip()
+                continue
+            if re.match(r"--note(\s|$)", raw):
+                # Not shlex: POSIX splitting eats the backslashes of a Windows path
+                # in a following --file.
+                m = self._NOTE.match(raw)
+                if not m:
+                    print("  Nothing sent: the note needs a quote at both ends, and "
+                          "none inside it.")
+                    print('  Usage: alert --note "<text>" [--file <path|id>]')
+                    return
+                note = " ".join(next(g for g in m.groups()[:4] if g is not None).split())
+                raw = m.group(5).strip()
+                continue
+            if not names:
+                break
 
         payload: dict[str, Any] = {"action": "respond", "use_llm": use_llm}
         if note:
@@ -3854,7 +3879,10 @@ class EventMillShell(cmd.Cmd):
             print(f"  Alert file: {path}")
             self.do_run("first_moves " + json.dumps(payload))
             return
-        text = raw if raw else self._capture_alert_paste()
+        if "\n" in raw:
+            text = self._summarise_capture(raw.split("\n"))
+        else:
+            text = raw if raw else self._capture_alert_paste()
         if text is None:
             return
         self._send_alert_text(text, use_llm=use_llm, note=note, contained=contained)
@@ -3896,7 +3924,7 @@ class EventMillShell(cmd.Cmd):
             if re.match(r"--no-llm(\s|$)", raw):
                 use_llm, raw = False, raw[len("--no-llm"):].strip()
                 continue
-            flag = re.match(r"--from(?:\s+(\S+))?\s*(.*)$", raw, re.S)
+            flag = re.match(r"--from(?:[\s=-]+(\S+))?\s*(.*)$", raw, re.S)
             if flag:
                 origin, raw = (flag.group(1) or "").lower(), flag.group(2).strip()
                 if origin not in ("host", "identity", "network"):
@@ -3906,7 +3934,10 @@ class EventMillShell(cmd.Cmd):
             if not names:
                 break
         contained = contained or last.get("contained")
-        text = raw if raw else self._capture_alert_paste(what="the check result")
+        if "\n" in raw:
+            text = self._summarise_capture(raw.split("\n"))
+        else:
+            text = raw if raw else self._capture_alert_paste(what="the check result")
         if text is None:
             return
         TURN_LOG.add_input("check_result", text)
@@ -3944,6 +3975,8 @@ class EventMillShell(cmd.Cmd):
     ) -> None:
         """Run First Moves on alert text already in hand."""
         TURN_LOG.add_input("alert", text)
+        if note:
+            TURN_LOG.add_input("note", note)
         if not self.session_manager.get_current_session():
             print("  No active session. Use 'new' to create one.")
             return
@@ -4039,7 +4072,7 @@ class EventMillShell(cmd.Cmd):
         """Open a test-log turn when the log is on, then check for a paste."""
         self._turn_begin(line)
         result = self._precmd_paste(line)
-        if result == "" and line.strip():
+        if result == "" and line.strip() and not self._PASTED_COMMAND.match(line.strip()):
             TURN_LOG.set_command("<paste>")
         return result
 
@@ -4096,6 +4129,13 @@ class EventMillShell(cmd.Cmd):
     def _handle_paste(self, lines: list[str]) -> None:
         """A paste reached the prompt: an alert in incident_response, else nothing."""
         lines = [line.rstrip("\r") for line in lines]
+        command = self._PASTED_COMMAND.match(lines[0].strip())
+        if command:
+            name = "alert" if command.group("alert") else "result"
+            print(f"  Pasted {len(lines)} lines: read as '{name}' and what follows it.")
+            arg = "\n".join([lines[0].strip()[command.end():], *lines[1:]])
+            (self.do_alert if name == "alert" else self.do_result)(arg)
+            return
         prefixed = self._ALERT_PREFIX.match(lines[0].strip())
         if prefixed:
             lines[0] = lines[0].strip()[prefixed.end():].strip().strip("'\"")

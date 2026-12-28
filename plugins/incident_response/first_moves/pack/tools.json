@@ -29,6 +29,7 @@
       "tool_id": "oracle_audit",
       "kind": "database_audit",
       "query_language": "sql",
+      "query_notes": "Account names are stored in upper case unless they were created in quotes, so compare with UPPER(). RETURN_CODE 0 means success",
       "tables": [
         {
           "name": "UNIFIED_AUDIT_TRAIL",

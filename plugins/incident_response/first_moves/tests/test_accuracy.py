@@ -931,3 +931,55 @@ class TestDisruptionOptions:
         assert text.count("Confirm with the SME: the rotation") == 1
         assert "Steps: the same as for netadmin above" in text
         assert text.count("CONFIRM WITH DEVICE SME") == 2
+
+
+class TestSequenceFindings:
+    """General faults seen in the first full sequence run, 2026-12-28."""
+
+    SPLUNK = (
+        "Splunk notable: new scripts\nhost=peer-app-01 src=portal-web-01 new_file=a.php"
+        "\nhost=etl-01 src=portal-web-01 new_file=b.php"
+    )
+
+    def test_the_database_check_sees_the_application_server(self, pack):
+        rule = cardlib.rules_by_id(pack)["R3_credentials_readable_by_contained_host"]
+        got = cardlib._check_from_rule(rule, "portal-web-01", pack)
+        assert "UPPER('%portal-web-01%')" in got["query"]
+        assert "UPPER(DBUSERNAME)" in got["query"] and "RETURN_CODE" in got["query"]
+        assert "application server included" in got["threshold"]
+        assert "other than the app server" not in got["threshold"]
+
+    def test_a_stored_account_names_who_can_reset_it_first(self, pack):
+        alert = EDR + "Device: portal-web-01\ncat db.php"
+        out, notes = check(pack, alert, revoke("portal_app"))
+        item = out["containment"][0]
+        assert item["account_owner"]["system"] == "subscriber_db"
+        assert item["confirm_with"]["system"] == "portal_web"
+        text = cardlib.render_card(out, notes, pack)
+        first = text.index("CONFIRM WITH SYSTEM SME for subscriber_db: DBA on call")
+        assert first < text.index("CONFIRM WITH SYSTEM SME for portal_web: Portal")
+
+    def test_one_team_gets_one_line(self, pack):
+        out, notes = check(pack, EDR + "Device: etl-01\nsh", revoke("etl_subs"))
+        assert "account_owner" not in out["containment"][0]
+        assert cardlib.render_card(out, notes, pack).count("CONFIRM WITH") == 1
+
+    def test_the_decision_does_not_promise_what_is_held(self, pack):
+        out, _ = check(
+            pack, self.SPLUNK, isolate("etl-01"), revoke("portal_app"), isolate("etl-01")
+        )
+        reason = out["decision"]["reason"]
+        assert out["decision"]["value"] == "contain_now"
+        now, later = reason.split("Not now: ")
+        assert "portal_app" in now and "isolate host" not in now
+        assert later.startswith("isolate host (etl-01); see part 3")
+        assert "Model's reason, before these checks:" in later
+
+    def test_a_decision_with_nothing_held_is_left_alone(self, pack):
+        alert = EDR + "Device: portal-web-01\nphp-fpm ran sh"
+        out, _ = check(pack, alert, isolate("portal-web-01"))
+        assert out["decision"]["reason"] == good_card()["decision"]["reason"]
+
+    def test_a_repeated_reason_is_said_once(self, pack):
+        out, _ = check(pack, self.SPLUNK, isolate("etl-01"), isolate("peer-app-01"))
+        assert out["decision"]["reason"].count("host-internal evidence") == 1

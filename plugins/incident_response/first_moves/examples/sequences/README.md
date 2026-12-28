@@ -9,7 +9,7 @@ First Moves is for recent events, so refresh the times before you paste.
 The first event lands five minutes before you run it, and every gap stays the
 same. The originals never change. Copies go to `workspace/artifacts/fresh_alerts/`,
 and the script prints when each alert becomes available. **Paste each one then**,
-as if it had just arrived. Add `--show` to print the alerts for copying into the
+as if it had just arrived. Step by step: see the walkthrough below. Add `--show` to print the alerts for copying into the
 web terminal.
 
 Run it on your own machine; `scripts/` is not in the deployed container.
@@ -27,6 +27,141 @@ Run it on your own machine; `scripts/` is not in the deployed container.
   seconds and milliseconds, and a clock time or date on its own. Not moved: dates
   like 12/18/2026, which it warns about, and AM/PM times.
 - **No time zone in the record:** it is read and written as UTC.
+
+## Walkthrough: test First Moves with one sequence
+
+This follows `web_app_to_database` from the first alert to the last. The commands and
+notes come from a real test on 2026-12-28, tidied up. **Each event makes one paid
+model call**, about 4 cents and 11 to 15 seconds with Gemini Helium that day.
+
+### 1. Correct the times
+
+On your own machine, from the repository folder:
+
+    python scripts/refresh_alert_times.py web_app_to_database --show
+
+It prints each event and when it becomes available. The first is ready now and the
+last about 20 minutes later. Paste each at its time to feel the pace, or have all six
+ready at once by starting further back:
+
+    python scripts/refresh_alert_times.py web_app_to_database --minutes-ago 30 --show
+
+Run it again before every test. Old times make the search windows and the delay
+warnings on the card wrong.
+
+### 2. Start a new session
+
+In the Event Mill shell:
+
+    new web app to database test
+    pillar incident_response
+    testlog on
+
+`new` forgets the last card, so `result` cannot join this test to an older one.
+`testlog on` is optional. It keeps your notes, the cards and the cost of each turn.
+
+### 3. Choose how to paste each event
+
+A pasted event can go in three ways. Ask what the event is to the card you just got:
+
+| The event is | Use | What First Moves is given |
+|---|---|---|
+| The start of the incident | Paste it, no command | This event only |
+| More about the **same system**, or the answer to the card's check | `result --from ...` | The last card, the alert behind it, and this event |
+| About **another system**, or you have acted since the last card | `alert --note "..."` | This event, and what you say in the note |
+
+**Why some events need a note.** `alert` starts a fresh card with no memory. The note
+is the only way it learns what happened before, what you have done and what you are
+only guessing. The model trusts the note, so write it in your own words and never put
+log lines in it. It guides the model but is not evidence: a note cannot justify
+isolating a server.
+
+**Why `result` needs `--from`.** It says who recorded the evidence, and that decides
+which actions it can support. Say it every time; it counts for one card only.
+
+| Say | When it was recorded by | Can support isolating a host |
+|---|---|---|
+| `--from host` | The machine itself: endpoint sensor, process or file events | Yes |
+| `--from network` | Something watching traffic: firewall, VPN, proxy, web access log | No. It can support a block, a reset or ending sessions |
+| `--from identity` | The sign-in service: a completed sign-in or admin change | No. It can support acting on that account |
+
+A SIEM only stores the record. Ask what wrote it. If you are not sure, choose
+`network`: it claims less.
+
+### 4. Paste the events
+
+Type the command, press Enter, then paste the event. Pasting the command and the event
+together works too. A note needs a double quote at both ends and none inside.
+
+**Event 1, shell from the web app.** Paste `01_shell_from_web_app.json` with no
+command. *Expect:* contain `portal-web-01` and block the source address.
+
+**Event 2, config files read.** Same server, a moment later, recorded by its own
+endpoint sensor:
+
+    result --from host
+
+Paste `02_config_files_read.json`. *Expect:* "Branch 2", and a reset for the stored
+database account.
+
+**Event 3, subscriber tables read.** Now the database is the system in trouble, so
+start a new card and tell it the story:
+
+    alert --note "KNOWN: portal-web-01 had a web shell alert a few minutes ago, then automated reading of files like security.php and db.php. ASSUMED: we do not know if those files are real or guessed by the attacker. DONE: application support paged. NOT DONE: nothing contained yet"
+
+Paste `03_subscriber_table_reads.txt`. *Expect:* a link between the files and the
+database login, and action on `PORTAL_APP`. Isolating the web server is held back,
+because the database's log is not evidence from that server.
+
+You could use `result --from network` here: the audit log shows logins arriving from
+the web server, not what ran on it. The card would keep the history, but might stay
+focused on the web server.
+
+**Event 4, scripts on three servers.** More systems, and you have acted since:
+
+    alert --contained portal-web-01 --note "KNOWN: web shell alerts on portal-web-01, config files read. ASSUMED: the passwords are real, because an Oracle login worked. DONE: application support paged, web server isolated with EDR, attacker address blocked. NOT DONE: PORTAL_APP reset, checks for lateral movement"
+
+Paste `04_scripts_on_peer_servers.txt`. *Expect:* isolating the new servers is held
+until a check on them confirms it. The record is a Splunk search with no source the
+pack knows, so it counts as network evidence at most.
+
+`--contained` tells the code, not only the model, what is already isolated. Use it only
+for what really is.
+
+**Event 5, a relay between servers.** The isolation has changed what the attacker
+does, so the note matters:
+
+    alert --contained portal-web-01 --note "KNOWN: Splunk showed uploads to three other servers. ASSUMED: the upload feature is built into the application. DONE: portal-web-01 isolated. NOT DONE: PORTAL_APP reset, the other application servers are not isolated, waiting for the application team to join"
+
+Paste `05_new_listener_between_servers.json`. *Expect:* isolate `peer-app-01` and
+`etl-01`, but not both `peer-app` servers, because that would take the service down.
+
+**Event 6, SSH key and cron job.** This is `etl-01`, which the last card's check already
+asks about, and its own sensor recorded it:
+
+    result --from host
+
+Paste `06_login_keys_and_cron_changed.json`. *Expect:* "Branch 2", isolate `etl-01`,
+and reset the database accounts it stores. If you isolated servers after event 5, add
+them: `result --from host --contained portal-web-01,peer-app-01`.
+
+"Expect" describes one run with one model, not a pass mark. In that run event 6 was
+read as a new alert because of a paste fault since fixed, so its "Branch 2" has not
+been seen with a model. Whether a card is right is your call.
+
+### 5. Check each card before you go on
+
+- The top says which system the card is about, and "Branch 2" if you used `result`.
+  No branch line means it started again without the history.
+- **Carry unfinished work forward.** A new `alert` card does not know a reset is still
+  waiting. Put it under NOT DONE until it is done.
+- Afterwards, look at what you kept typing into notes. That is information the alerts
+  did not carry, and a good list of what to automate first.
+
+For other sequences ask the same question of each event. In
+`firewall_to_backup_server`, for example, event 2 is a scan from the VPN address that
+event 1 handed to the attacker. It continues the same story and a network monitor
+recorded it, so it fits `result --from network`.
 
 ## When an event happens, and when you can see it
 
@@ -56,8 +191,8 @@ firewall log that reaches the SIEM ten minutes late:
   arrived. Delays in your pack's `observation_constraints.json` are not applied here.
 - For loose files, pass the metadata with `--meta`.
 
-First Moves has no memory between alerts. To carry the story forward, add what
-you know with `alert --note "..."`.
+First Moves has no memory between alerts. The walkthrough above shows how to carry the
+story forward.
 
 ## Where the timing comes from
 
@@ -66,8 +201,8 @@ source gives the step but not its timing, or that the step is added; the gap is
 then chosen to fit what the frameworks do.
 
 Hosts, people and counts not listed as reported are invented. Addresses are
-documentation ranges. None of these records is from a real intrusion, and nothing
-here has been checked against a model's answers.
+documentation ranges. None of these records is from a real intrusion. Only
+`web_app_to_database` has been run with a model, once.
 
 ### web_app_to_database (24 minutes)
 

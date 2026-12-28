@@ -70,7 +70,8 @@ service availability, time and resources, effectiveness, and duration.
 
 - A stolen account is kept: its password or key changes and its sessions end.
   Only an account the attacker created is disabled.
-- An embedded account goes to its device SME or system SME.
+- An embedded account goes to its device SME or system SME. When another system stores
+  it, the card names both: who runs the account's own system, and who keeps the copy.
 - No policy can switch off the hard stop: an action that could lock us out goes
   to a person unless proof, gathered during preparation, shows it is safe.
 - Proof older than 90 days is marked stale, not invalid, so a maintenance program

@@ -1562,6 +1562,32 @@ def account_sme(
     }
 
 
+def account_owner(
+    sme: dict[str, Any] | None,
+    link: tuple[str, dict[str, Any]] | None,
+    pack: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Who runs the system a stored account logs in to, when that is someone else.
+
+    The system that stores a credential has its own SME; only the people who run the
+    system the account belongs to can reset it or end its sessions there.
+    """
+    systems = systems_by_id(pack)
+    home = link[1].get("system_id") if link else None
+    entry = systems.get(home or "")
+    if not sme or not link or not entry or not entry.get("owner"):
+        return None
+    if entry["owner"] == systems.get(link[0], {}).get("owner"):
+        return None
+    contact = pack["contacts"].get("owners", {}).get(entry["owner"], {})
+    return {
+        "role": "device SME" if entry.get("type") in DEVICE_TYPES else "system SME",
+        "system": home,
+        "name": contact.get("name"),
+        "how_to_reach": contact.get("how_to_reach"),
+    }
+
+
 def lockout_risk(
     name: str,
     text: str,
@@ -1957,11 +1983,14 @@ def validate_card(
                 sme = account_sme(target, sid, link, pack)
                 if sme:
                     item["confirm_with"] = sme
+                owner = account_owner(sme, link, pack)
+                if owner:
+                    item["account_owner"] = owner
                 risk = lockout_risk(
                     target,
                     evidence_text,
                     link,
-                    sme,
+                    owner or sme,
                     act.get("keeps_credential") is True,
                 )
                 if risk:
@@ -2259,7 +2288,23 @@ def validate_card(
     )
     contain = bool(kept) and not edge_only
     reason = str(decision.get("reason") or "").strip()
+
+
+    def _name(item: dict[str, Any]) -> str:
+        label = acts.get(item["action_id"], {}).get("label", item["action_id"])
+        return f"{label.split(',')[0].lower()} ({_target_names(item['target'], systems)})"
+
+    held = [_name(i) for i in withheld + blocked + unavailable] + escalate
     if contain:
+        if model_wanted_contain and held:
+            reason = (
+                "Do now: "
+                + ", ".join(_name(i) for i in kept)
+                + ". Not now: "
+                + ", ".join(dict.fromkeys(held))
+                + "; see part 3 for why."
+                + (f" Model's reason, before these checks: {reason}" if reason else "")
+            )
         if not model_wanted_contain:
             reason = (
                 "Contained by "
@@ -2280,7 +2325,7 @@ def validate_card(
             ]
             reason = (
                 "Not contained: "
-                + ("; ".join(why_not) or "no usable action")
+                + ("; ".join(dict.fromkeys(why_not)) or "no usable action")
                 + "."
                 + (f" Model's reason: {reason}" if reason else "")
             )
@@ -2461,6 +2506,14 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     out: list[str] = []
     bar = "=" * width
 
+    def sme_line(sme: dict[str, Any], does: str = "") -> str:
+        who = sme.get("name") or "no contact in prep, ask the incident lead"
+        how = f" ({sme['how_to_reach']})" if sme.get("how_to_reach") else ""
+        return (
+            f"     CONFIRM WITH {sme['role'].upper()} for {sme['system']}: "
+            f"{who}{how}{does}"
+        )
+
     decision = card["decision"]["value"]
     contain = decision == "contain_now"
     host = card.get("host") or card.get("system_id") or "unknown system"
@@ -2612,12 +2665,17 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             out.append(f"     ! {item['note']}")
         if act:
             approver = act.get("approver", "analyst")
-            if sme:
-                who = sme.get("name") or "no contact in prep, ask the incident lead"
-                how = f" ({sme['how_to_reach']})" if sme.get("how_to_reach") else ""
-                out.append(
-                    f"     CONFIRM WITH {sme['role'].upper()} for {sme['system']}: {who}{how}"
+            owner = item.get("account_owner")
+            if owner:
+                out.append(sme_line(owner, ". The account belongs to it: they act"))
+                stored = (
+                    "end any session it holds, and expect it to reconnect"
+                    if act.get("keeps_credential")
+                    else "its copy must change too"
                 )
+                out.append(sme_line(sme, f". It stores the credential: {stored}"))
+            elif sme:
+                out.append(sme_line(sme))
             if approver != "analyst":
                 out.append(f"     Approver: {approver}. CALL NOW: {lead_txt}")
             elif not sme:

@@ -56,11 +56,11 @@
       "action_id": "revoke_account",
       "fastest_check": {
         "purpose": "confirm",
-        "question": "Did the application's database account touch sensitive tables from an unusual host in the last 30 minutes?",
+        "question": "Since an hour ago, what did the application's database account do, and which other accounts were tried from the application server?",
         "tool_id": "oracle_audit",
-        "pseudo_query": "SELECT EVENT_TIMESTAMP, DBUSERNAME, USERHOST, ACTION_NAME, OBJECT_NAME FROM UNIFIED_AUDIT_TRAIL WHERE DBUSERNAME = '<app account>' AND EVENT_TIMESTAMP > SYSTIMESTAMP - INTERVAL '30' MINUTE",
-        "fields_used": ["EVENT_TIMESTAMP", "DBUSERNAME", "USERHOST", "ACTION_NAME", "OBJECT_NAME"],
-        "threshold": "any row from a host other than the app server = data access confirmed; regulatory clock starts",
+        "pseudo_query": "SELECT EVENT_TIMESTAMP, DBUSERNAME, USERHOST, ACTION_NAME, OBJECT_NAME, RETURN_CODE FROM UNIFIED_AUDIT_TRAIL WHERE (UPPER(DBUSERNAME) = UPPER('<app account>') OR UPPER(USERHOST) LIKE UPPER('%<host>%')) AND EVENT_TIMESTAMP > SYSTIMESTAMP - INTERVAL '60' MINUTE ORDER BY EVENT_TIMESTAMP",
+        "fields_used": ["EVENT_TIMESTAMP", "DBUSERNAME", "USERHOST", "ACTION_NAME", "OBJECT_NAME", "RETURN_CODE"],
+        "threshold": "reads of sensitive tables the application does not normally make, from any host, the application server included = data access confirmed; regulatory clock starts. Failed logins (RETURN_CODE not 0) for other accounts, or a login from another host = stolen credentials in use. Rows from the application server never clear it: the attacker may be working from there",
         "time_box_minutes": 3
       },
       "source_tag": "repo-claim",

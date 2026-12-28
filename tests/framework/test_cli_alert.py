@@ -413,3 +413,106 @@ class TestEntryPoints:
         assert "Paste an alert straight in" in out
         assert "type 'result'" in out
         assert "alert  (or just paste)" in out
+
+
+SEQUENCE = EXAMPLE.parent / "sequences" / "web_app_to_database"
+
+
+def _event(number: str) -> list[str]:
+    path = next(SEQUENCE.glob(f"{number}_*"))
+    return path.read_text(encoding="utf-8").strip().split("\n")
+
+
+class TestCommandPastedWithItsAlert:
+    @pytest.mark.parametrize("joined", [False, True])
+    def test_the_note_is_not_part_of_the_alert(self, shell, monkeypatch, joined):
+        runs = _spy_run(shell, monkeypatch)
+        note = 'alert --no-llm --contained portal-web-01 --note "KNOWN: web shell"'
+        bursts = [[note, *_event("05")]] if joined else [[note], _event("05")]
+        _drive(shell, _terminal(shell, monkeypatch, *bursts))
+        assert len(runs) == 1
+        payload = runs[0]["payload"]
+        assert payload["analyst_note"] == "KNOWN: web shell"
+        assert payload["contained"] == ["portal-web-01"]
+        assert payload["use_llm"] is False
+        assert payload["alert_text"] == "\n".join(_event("05"))
+
+    def test_a_wrapped_note_and_text_on_the_same_line(self, shell, monkeypatch):
+        runs = _spy_run(shell, monkeypatch)
+        first, *rest = _event("04")
+        burst = ['alert --note "read security.php and ', f'db.php"   {first}', *rest]
+        _drive(shell, _terminal(shell, monkeypatch, burst))
+        assert runs[0]["payload"]["analyst_note"] == "read security.php and db.php"
+        assert runs[0]["payload"]["alert_text"] == "\n".join(_event("04"))
+
+    def test_options_after_the_note_and_curly_quotes(self, shell, monkeypatch):
+        runs = _spy_run(shell, monkeypatch)
+        shell.onecmd("alert --note \u201ca b\u201d --contained h1 --no-llm shell on h1")
+        payload = runs[0]["payload"]
+        assert (payload["analyst_note"], payload["contained"]) == ("a b", ["h1"])
+        assert payload["alert_text"] == "shell on h1" and not payload["use_llm"]
+
+    @pytest.mark.parametrize("number", ["04", "05"])
+    def test_an_unclosed_note_sends_nothing(self, shell, monkeypatch, capsys, number):
+        runs = _spy_run(shell, monkeypatch)
+        stray = _forbid_default(shell, monkeypatch)
+        burst = ['alert --note "KNOWN: web shell', *_event(number)]
+        _drive(shell, _terminal(shell, monkeypatch, burst))
+        assert runs == [] and stray == []
+        assert "quote at both ends" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("flag", ["--from host", "--from-host", "--from=host"])
+    def test_a_result_continues_the_case(self, shell, monkeypatch, capsys, flag):
+        runs = _spy_run(shell, monkeypatch)
+        bursts = [_event("01"), [f"result --no-llm {flag}", *_event("02")]]
+        _drive(shell, _terminal(shell, monkeypatch, *bursts))
+        payload = runs[1]["payload"]
+        assert payload["check_result"] == "\n".join(_event("02"))
+        assert payload["check_result_from"] == "host"
+        assert payload["alert_text"] == "\n".join(_event("01"))
+        assert "Branch 2, after your check" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("first", ["Result: blocked", "result of scan", "alert: x"])
+    def test_an_alert_that_starts_with_the_word_is_still_an_alert(
+        self, shell, monkeypatch, first
+    ):
+        texts = _alert_runs(shell, monkeypatch)
+        _drive(shell, _terminal(shell, monkeypatch, [first, *IIS_ALERT]))
+        assert len(texts) == 1 and texts[0].endswith(IIS_ALERT[-1])
+
+    def test_a_new_session_forgets_the_last_card(self, shell, monkeypatch, capsys):
+        runs = _spy_run(shell, monkeypatch)
+        shell.onecmd("alert --no-llm php-fpm shell on portal-web-01")
+        shell.onecmd("new second test")
+        shell.onecmd("result --from host php-fpm ran sh")
+        assert len(runs) == 1
+        assert "Paste an alert first" in capsys.readouterr().out
+
+    def test_the_readme_walkthrough_runs(self, shell, monkeypatch):
+        """Every command in the walkthrough, with the event it is given."""
+        text = (SEQUENCE.parent / "README.md").read_text(encoding="utf-8")
+        body = text.split("### 4. Paste the events")[1].split("### 5.")[0]
+        commands = [
+            line.strip()
+            for line in body.splitlines()
+            if line.startswith(("    alert ", "    result "))
+        ]
+        assert len(commands) == 5
+        runs = _spy_run(shell, monkeypatch)
+        bursts = [_event("01")]
+        for number, command in enumerate(commands, 2):
+            bursts += [[command], _event(f"{number:02}")]
+        _drive(shell, _terminal(shell, monkeypatch, *bursts))
+        sent = [r["payload"] for r in runs]
+        assert [("prior_card" in p, "analyst_note" in p) for p in sent] == [
+            (False, False),
+            (True, False),
+            (False, True),
+            (False, True),
+            (False, True),
+            (True, False),
+        ]
+        for number, payload in enumerate(sent, 1):
+            got = payload.get("check_result") or payload["alert_text"]
+            assert got == "\n".join(_event(f"{number:02}"))
+        assert sent[5]["contained"] == ["portal-web-01"]
