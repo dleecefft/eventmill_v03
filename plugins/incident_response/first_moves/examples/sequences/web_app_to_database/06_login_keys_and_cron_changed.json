@@ -1,0 +1,30 @@
+{
+  "AlertName": "Suspicious change to SSH authorized keys and scheduled jobs",
+  "Severity": "High",
+  "Product": "Microsoft Defender for Endpoint",
+  "TimeGenerated": "2026-12-01T14:24:33Z",
+  "DeviceName": "etl-01",
+  "Evidence": [
+    {
+      "Time": "2026-12-01T14:22:40Z",
+      "DeviceName": "etl-01",
+      "Account": "tomcat",
+      "ProcessCommandLine": "sudo -n -l"
+    },
+    {
+      "Time": "2026-12-01T14:24:05Z",
+      "DeviceName": "etl-01",
+      "Account": "tomcat",
+      "ActionType": "FileModified",
+      "FolderPath": "/home/tomcat/.ssh/authorized_keys"
+    },
+    {
+      "Time": "2026-12-01T14:24:31Z",
+      "DeviceName": "etl-01",
+      "Account": "tomcat",
+      "ActionType": "FileModified",
+      "FolderPath": "/var/spool/cron/crontabs/tomcat"
+    }
+  ],
+  "Description": "A service account gained a new SSH key and a new scheduled job within 26 seconds."
+}

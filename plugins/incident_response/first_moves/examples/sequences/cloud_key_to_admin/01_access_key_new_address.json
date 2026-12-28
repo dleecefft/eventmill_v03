@@ -1,0 +1,29 @@
+{
+  "alert": "Access key used from a new address",
+  "severity": "Low",
+  "product": "Microsoft Sentinel",
+  "table": "AWSCloudTrail",
+  "RecipientAccountId": "111122223333",
+  "TimeGenerated": "2026-12-17T20:00:09Z",
+  "Events": [
+    {
+      "TimeGenerated": "2026-12-17T20:00:00Z",
+      "EventName": "GetCallerIdentity",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:00:04Z",
+      "EventName": "ListBuckets",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:00:09Z",
+      "EventName": "ListUsers",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201"
+    }
+  ],
+  "Context": "This key normally reads one storage bucket from 192.0.2.40."
+}

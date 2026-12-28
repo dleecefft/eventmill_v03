@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "scenario_id": "web_app_to_database",
+  "sequence_start": "2026-12-01T14:00:00Z",
+  "records": [
+    {
+      "file": "01_shell_from_web_app.json",
+      "evidence_window_end_offset_seconds": 24,
+      "available_offset_seconds": 24,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "02_config_files_read.json",
+      "evidence_window_end_offset_seconds": 168,
+      "available_offset_seconds": 168,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "03_subscriber_table_reads.txt",
+      "evidence_window_end_offset_seconds": 460,
+      "available_offset_seconds": 460,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "04_scripts_on_peer_servers.txt",
+      "evidence_window_end_offset_seconds": 780,
+      "available_offset_seconds": 780,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "05_new_listener_between_servers.json",
+      "evidence_window_end_offset_seconds": 1131,
+      "available_offset_seconds": 1131,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "06_login_keys_and_cron_changed.json",
+      "evidence_window_end_offset_seconds": 1473,
+      "available_offset_seconds": 1473,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    }
+  ]
+}

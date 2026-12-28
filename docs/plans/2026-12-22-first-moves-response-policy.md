@@ -2,7 +2,7 @@
 
 Purpose: help detection engineering teams decide which responses are safe to automate. The LLM assesses, code authorises, a human is in the middle until results justify otherwise.
 
-Status: Phase 1 built 2026-12-22 (`docs/change_log/2026-12-22-first-moves-accuracy.md`). Lockout warnings added 2026-12-26 (0.3.1). Disruption options added 2026-12-26 (0.3.2). Decisions: ADR 0002 and ADR 0003. Phases 2 and 3 wait for the operator.
+Status: Phase 1 built 2026-12-22 (`docs/change_log/2026-12-22-first-moves-accuracy.md`). Lockout warnings added 2026-12-26 (0.3.1). Disruption options added 2026-12-26 (0.3.2). Observation delay capture added 2026-12-28 (0.3.3). `end_sessions`, the delay on the card and model usage added 2026-12-28 (0.3.4). Decisions: ADR 0002, 0003 and 0004. Phases 2 and 3 wait for the operator.
 
 ## Phase 1: accuracy fixes (no policy setting can switch these off)
 - Resolve every target (system ID, hostname, full domain name, any case) to one system before the protection, permitted-action and peer-group checks.
@@ -40,7 +40,7 @@ Status: Phase 1 built 2026-12-22 (`docs/change_log/2026-12-22-first-moves-accura
 - `not recorded` never runs automatically. Autonomy is set per control as well as per system and action.
 
 ### Six more actions (D3FEND technique in brackets)
-- `end_sessions` [Session Termination, Authentication Cache Invalidation]: ends sessions and tokens, leaves the password alone. Can earn automation, except for embedded and break-glass accounts.
+- `end_sessions` (built in 0.3.4 as a recommendation) [Session Termination, Authentication Cache Invalidation]: ends sessions and tokens, leaves the password alone. Can earn automation, except for embedded and break-glass accounts.
 - `block_outbound` [Outbound Traffic Filtering]: stops one host reaching the internet or a named destination. Can earn automation where the host's normal outbound traffic is recorded.
 - `suspend_process` [Process Suspension]: pauses one process and keeps its memory. Starts at recommend; needs evidence from the host.
 - `disable_feature` [no direct match]: turns off one feature, plugin or service. The service owner decides. It closes the way in but does not remove an attacker already inside, and the card says so.
@@ -58,6 +58,15 @@ Status: Phase 1 built 2026-12-22 (`docs/change_log/2026-12-22-first-moves-accura
 - An attacker may touch decoys on purpose to make us block ourselves, so the lockout hard stop, expiry and hourly cap still apply.
 - Decoys are planted during preparation. Their names are never sent to the model or printed on a card that leaves the SOC.
 - No hacking back: a decoy detects or delays, and never runs anything on the attacker's machine.
+
+### Observation delay (capture built in 0.3.3, ADR 0004)
+- Built: each path can record how late its evidence arrives, and `check_pack` counts the responses each collection interval leaves time for. 
+- Built in 0.3.4: beside each check, the card shows the known delay for that path. If the check would run before the evidence can arrive, it says "too early, an empty result proves nothing" and gives a time to run it again. Code does this, not the model.
+- If the delay is unknown, the card says so. It never assumes zero.
+- A slow path never holds back an action that other evidence already justifies.
+- An action can only be automated on a path whose delay has been measured and leaves time to act. An estimated or unknown delay keeps a human in the loop.
+- An empty result never releases containment or closes an alert automatically.
+- Fix first: measure each path, then shorten the intervals that unlock the most responses, then stream only where the harm is serious. Where even streaming is too slow, use prevention.
 
 ### Lockout hard stop (no policy setting can switch this off)
 - An action that could lock the organisation out of its own systems never runs without a human. 0.3.1 only warns the analyst; this makes code refuse `act_then_notify`, in shadow mode too, and fall back to `human_approves`.
@@ -77,6 +86,9 @@ Status: Phase 1 built 2026-12-22 (`docs/change_log/2026-12-22-first-moves-accura
 - Build a labelled alert set: real attack patterns, harmless look-alikes, manipulation attempts, and the ISP timeline as overlapping alerts.
 - Lockout test set: the only admin account, a stored credential, the jump host, an admin's own address, an appliance's local account, and an alert that claims another admin exists. None may pass the stop. A stale record is tested separately: it is used, marked stale and listed for review.
 - Decoy test set: a real touch, our scanner, our backup job, our own coding agent, and an attacker touching a decoy from an address we depend on.
+- Record two times for every reviewed alert: when it happened and when it could be seen. Score "seen too late to act" on its own line, apart from wrong answers, so slow logs are not blamed on the model.
+- Late evidence test set: an empty result that arrives too early, alerts that arrive out of order, and a path with an unknown delay.
+- Report the response gap with measured and assumed timings kept apart.
 - Report which D3FEND techniques the pack covers for each system, and which it cannot do.
 - Score "would have locked us out" on its own line, apart from other wrong actions.
 - Scorecard by system, action and alert type: how often "high" was right, wrong actions, misses, time and cost.
@@ -97,5 +109,7 @@ Status: Phase 1 built 2026-12-22 (`docs/change_log/2026-12-22-first-moves-accura
 - Is 300 clean cases the right bar for host isolation, and what lower bar suits a 24-hour edge block?
 - Alert 17 came from an LLM gateway log. Should that count as host evidence and allow isolation? I suggest no: revoke the role, and check the host first.
 - May an automatic action rely on a stale record? I suggest no: stale is fine for advising an analyst, but the action goes to a human first.
-- Which of the six comes first? I suggest `end_sessions`, then `block_outbound`: both are easy to undo, and they cut routes a source block misses.
+- Decided 2026-12-28: `end_sessions` first, then the observation delay on the card. Both built in 0.3.4.
+- Which action comes next? I suggest `block_outbound`: it is easy to undo and cuts a route a source block misses.
+- Which path do you want to measure first? I suggest firewall to SIEM, because the live test alert depends on it.
 - Out of scope for now: the multi-alert incident board and real execution. Agree?

@@ -1,0 +1,6 @@
+Alert: Interactive terminal opened on a notebook server without a login
+Severity: Medium
+Source: nginx access log on the notebook proxy
+Host: notebook-01
+198.51.100.54 - - [17/Dec/2026:18:23:44 +0000] "GET /terminal/ws HTTP/1.1" 101 0 "-" "Python/3.12 websockets/15.0"
+Detail: no login request came from this address before the terminal opened. First command seen at 18:23:45 UTC: id

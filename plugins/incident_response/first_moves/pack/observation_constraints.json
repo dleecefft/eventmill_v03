@@ -1,0 +1,148 @@
+{
+  "_about": "Optional. How late, and how completely, evidence can be seen, and what that delay costs in responses we can no longer make. The card uses the delay only to warn about a check run too early; it is not sent to the model. ALL delays, costs and settings here are invented samples; replace them. null means unknown, never zero. Read observation_constraints.README.md first.",
+  "schema_version": 1,
+  "check_and_act_seconds": 60,
+  "profiles": [
+    {
+      "profile_id": "demo_firewall_to_siem",
+      "example": true,
+      "source": "Firewall and VPN event export",
+      "query_destination": {"tool_id": "demo_siem", "dataset": "firewall_events"},
+      "system_ids": ["edge_firewall"],
+      "scope": "Demo perimeter appliances",
+      "logging_status": "enabled",
+      "coverage_notes": "VPN sessions and administrator logins are included; confirm for your model",
+      "timing": {"event_to_queryable": {"planning_seconds": 960, "basis": "estimated", "qualifier": "longest normal wait: a full 15-minute interval plus one minute to index; not a maximum", "notes": "Invented sample"}},
+      "operating_conditions": ["A backlog after a connection outage arrives late and all at once"],
+      "current_setting": {"collection_interval_seconds": 900, "chosen": "about 10 years ago", "reason": "None recorded. Fifteen minutes was good enough for daily review and nobody has revisited it"},
+      "options": [
+        {"option_id": "every_15_min", "label": "Collect every 15 minutes (today)", "event_to_queryable_seconds": 960, "relative_cost": 1.0, "basis": "estimated"},
+        {"option_id": "every_5_min", "label": "Collect every 5 minutes", "event_to_queryable_seconds": 360, "relative_cost": 1.15, "basis": "estimated"},
+        {"option_id": "streaming", "label": "Stream continuously", "event_to_queryable_seconds": 60, "relative_cost": 6.0, "basis": "estimated"}
+      ],
+      "owner_contact": "network_team",
+      "evidence_reference": "Invented sample; replace with local measurements",
+      "reviewed_at": null
+    },
+    {
+      "profile_id": "demo_identity_to_siem",
+      "example": true,
+      "source": "Domain controller and Microsoft 365 audit logs",
+      "query_destination": {"tool_id": "demo_siem", "dataset": "identity_events"},
+      "system_ids": ["domain_controllers", "m365_tenant", "msp_backup_app"],
+      "scope": "Directory changes, sign-ins, application changes",
+      "logging_status": "enabled",
+      "coverage_notes": "Mailbox access logging depends on licence and settings",
+      "timing": {"event_to_queryable": {"planning_seconds": 960, "basis": "estimated", "qualifier": "longest normal wait: a full 15-minute interval plus one minute to index; not a maximum", "notes": "Invented sample"}},
+      "operating_conditions": ["The cloud provider may publish records late, whatever our interval is"],
+      "current_setting": {"collection_interval_seconds": 900, "chosen": "about 10 years ago", "reason": "None recorded. Fifteen minutes was good enough for daily review and nobody has revisited it"},
+      "options": [
+        {"option_id": "every_15_min", "label": "Collect every 15 minutes (today)", "event_to_queryable_seconds": 960, "relative_cost": 1.0, "basis": "estimated"},
+        {"option_id": "every_5_min", "label": "Collect every 5 minutes", "event_to_queryable_seconds": 360, "relative_cost": 1.15, "basis": "estimated"},
+        {"option_id": "streaming", "label": "Stream continuously", "event_to_queryable_seconds": 60, "relative_cost": 6.0, "basis": "estimated"}
+      ],
+      "owner_contact": "identity_team",
+      "evidence_reference": "Invented sample; replace with local measurements",
+      "reviewed_at": null
+    },
+    {
+      "profile_id": "demo_web_servers_to_siem",
+      "example": true,
+      "source": "Process, file and database audit logs from web servers",
+      "query_destination": {"tool_id": "demo_siem", "dataset": "server_events"},
+      "system_ids": ["portal_web", "peer_app_1", "peer_app_2", "integration_server", "subscriber_db"],
+      "scope": "Subscriber-facing application servers",
+      "logging_status": "enabled",
+      "coverage_notes": "Upload folders are watched on two of the three peers",
+      "timing": {"event_to_queryable": {"planning_seconds": 960, "basis": "estimated", "qualifier": "longest normal wait: a full 15-minute interval plus one minute to index; not a maximum", "notes": "Invented sample"}},
+      "operating_conditions": ["Agents buffer on the server when the collector is busy"],
+      "current_setting": {"collection_interval_seconds": 900, "chosen": "about 10 years ago", "reason": "None recorded. Fifteen minutes was good enough for daily review and nobody has revisited it"},
+      "options": [
+        {"option_id": "every_15_min", "label": "Collect every 15 minutes (today)", "event_to_queryable_seconds": 960, "relative_cost": 1.0, "basis": "estimated"},
+        {"option_id": "every_5_min", "label": "Collect every 5 minutes", "event_to_queryable_seconds": 360, "relative_cost": 1.15, "basis": "estimated"},
+        {"option_id": "streaming", "label": "Stream continuously", "event_to_queryable_seconds": 60, "relative_cost": 6.0, "basis": "estimated"}
+      ],
+      "owner_contact": "platform_team",
+      "evidence_reference": "Invented sample; replace with local measurements",
+      "reviewed_at": null
+    },
+    {
+      "profile_id": "demo_cloud_audit_to_siem",
+      "example": true,
+      "source": "Cloud account audit log",
+      "query_destination": {"tool_id": "demo_siem", "dataset": "cloud_audit"},
+      "system_ids": ["aws_prod"],
+      "scope": "Management calls in the production account",
+      "logging_status": "enabled",
+      "coverage_notes": "Object-level storage reads are not logged",
+      "timing": {"event_to_queryable": {"planning_seconds": 960, "basis": "estimated", "qualifier": "longest normal wait: a full 15-minute interval plus one minute to index; not a maximum", "notes": "Invented sample"}},
+      "operating_conditions": ["The cloud provider may publish records late, whatever our interval is"],
+      "current_setting": {"collection_interval_seconds": 900, "chosen": "about 10 years ago", "reason": "None recorded. Fifteen minutes was good enough for daily review and nobody has revisited it"},
+      "options": [
+        {"option_id": "every_15_min", "label": "Collect every 15 minutes (today)", "event_to_queryable_seconds": 960, "relative_cost": 1.0, "basis": "estimated"},
+        {"option_id": "every_5_min", "label": "Collect every 5 minutes", "event_to_queryable_seconds": 360, "relative_cost": 1.15, "basis": "estimated"},
+        {"option_id": "streaming", "label": "Stream continuously", "event_to_queryable_seconds": 60, "relative_cost": 6.0, "basis": "estimated"}
+      ],
+      "owner_contact": "cloud_team",
+      "evidence_reference": "Invented sample; replace with local measurements",
+      "reviewed_at": null
+    },
+    {
+      "profile_id": "demo_linux_login_to_siem",
+      "example": true,
+      "source": "Notebook proxy, container and SSH logs",
+      "query_destination": {"tool_id": "demo_siem", "dataset": "linux_events"},
+      "system_ids": ["notebook_server", "bastion"],
+      "scope": "Notebook server and SSH bastion",
+      "logging_status": "enabled",
+      "coverage_notes": "Commands typed inside SSH sessions are not recorded",
+      "timing": {"event_to_queryable": {"planning_seconds": 960, "basis": "estimated", "qualifier": "longest normal wait: a full 15-minute interval plus one minute to index; not a maximum", "notes": "Invented sample"}},
+      "operating_conditions": ["Container logs are lost if the container is replaced before collection"],
+      "current_setting": {"collection_interval_seconds": 900, "chosen": "about 10 years ago", "reason": "None recorded. Fifteen minutes was good enough for daily review and nobody has revisited it"},
+      "options": [
+        {"option_id": "every_15_min", "label": "Collect every 15 minutes (today)", "event_to_queryable_seconds": 960, "relative_cost": 1.0, "basis": "estimated"},
+        {"option_id": "every_5_min", "label": "Collect every 5 minutes", "event_to_queryable_seconds": 360, "relative_cost": 1.15, "basis": "estimated"},
+        {"option_id": "streaming", "label": "Stream continuously", "event_to_queryable_seconds": 60, "relative_cost": 6.0, "basis": "estimated"}
+      ],
+      "owner_contact": "platform_team",
+      "evidence_reference": "Invented sample; replace with local measurements",
+      "reviewed_at": null
+    },
+    {
+      "profile_id": "demo_endpoint_direct_query",
+      "example": true,
+      "source": "Endpoint sensor, queried in its own console",
+      "query_destination": {"tool_id": "defender_xdr", "dataset": "DeviceProcessEvents"},
+      "system_ids": ["portal_web", "peer_app_1", "peer_app_2"],
+      "scope": "Servers with the sensor installed; appliances have none",
+      "logging_status": "unknown",
+      "timing": {"event_to_queryable": {"planning_seconds": null, "basis": "unknown", "notes": "Nobody has timed this. It may already be faster than the SIEM copy of the same events"}},
+      "owner_contact": "platform_team",
+      "evidence_reference": "Invented sample of a path nobody has measured",
+      "reviewed_at": null
+    }
+  ],
+  "_response_needs": "How long the attacker left between something we could see and the next harm. Taken from examples/sequences/: reported means the source gives the timing, assumed means we chose it.",
+  "response_needs": [
+    {"need_id": "fw_admin_to_vpn", "profile_id": "demo_firewall_to_siem", "signal": "Firewall administrator login from outside", "harm": "VPN session with a stolen account", "seconds_available": 165, "basis": "assumed", "sequence": "firewall_to_backup_server"},
+    {"need_id": "fw_vpn_to_directory", "profile_id": "demo_firewall_to_siem", "signal": "VPN session by a service account", "harm": "Directory passwords copied", "seconds_available": 821, "basis": "assumed", "sequence": "firewall_to_backup_server"},
+    {"need_id": "fw_scan_to_directory", "profile_id": "demo_firewall_to_siem", "signal": "Internal scan from a VPN address", "harm": "Directory passwords copied", "seconds_available": 441, "basis": "assumed", "sequence": "firewall_to_backup_server"},
+    {"need_id": "id_directory_to_backup", "profile_id": "demo_identity_to_siem", "signal": "Directory passwords copied", "harm": "Backup server credentials read", "seconds_available": 1387, "basis": "assumed", "sequence": "firewall_to_backup_server"},
+    {"need_id": "id_app_to_admin", "profile_id": "demo_identity_to_siem", "signal": "Application signs in from a new address", "harm": "Application becomes administrator", "seconds_available": 883, "basis": "assumed", "sequence": "cloud_app_to_tenant"},
+    {"need_id": "id_admin_to_secret", "profile_id": "demo_identity_to_siem", "signal": "Application becomes administrator", "harm": "Secret added to another application", "seconds_available": 395, "basis": "assumed", "sequence": "cloud_app_to_tenant"},
+    {"need_id": "id_secret_to_mail", "profile_id": "demo_identity_to_siem", "signal": "Secret added to another application", "harm": "Mailboxes read", "seconds_available": 904, "basis": "assumed", "sequence": "cloud_app_to_tenant"},
+    {"need_id": "web_shell_to_data", "profile_id": "demo_web_servers_to_siem", "signal": "Web application starts a shell", "harm": "Subscriber records read", "seconds_available": 420, "basis": "reported", "sequence": "web_app_to_database"},
+    {"need_id": "web_shell_to_peers", "profile_id": "demo_web_servers_to_siem", "signal": "Web application starts a shell", "harm": "Web shells on three more servers", "seconds_available": 780, "basis": "reported", "sequence": "web_app_to_database"},
+    {"need_id": "web_config_to_data", "profile_id": "demo_web_servers_to_siem", "signal": "Web process reads password files", "harm": "Subscriber records read", "seconds_available": 255, "basis": "assumed", "sequence": "web_app_to_database"},
+    {"need_id": "web_peers_to_persistence", "profile_id": "demo_web_servers_to_siem", "signal": "New scripts in upload folders", "harm": "SSH key added for later access", "seconds_available": 667, "basis": "assumed", "sequence": "web_app_to_database"},
+    {"need_id": "cl_secrets_to_bastion", "profile_id": "demo_cloud_audit_to_siem", "signal": "Secrets read with a stolen key", "harm": "Login to the SSH bastion", "seconds_available": 239, "basis": "reported", "sequence": "notebook_to_database"},
+    {"need_id": "cl_key_to_admin", "profile_id": "demo_cloud_audit_to_siem", "signal": "Access key used from a new address", "harm": "New administrator created", "seconds_available": 660, "basis": "reported", "sequence": "cloud_key_to_admin"},
+    {"need_id": "cl_roles_to_function", "profile_id": "demo_cloud_audit_to_siem", "signal": "Repeated failed role attempts", "harm": "Function code replaced", "seconds_available": 120, "basis": "reported", "sequence": "cloud_key_to_admin"},
+    {"need_id": "cl_function_to_admin", "profile_id": "demo_cloud_audit_to_siem", "signal": "Function code replaced", "harm": "New administrator created", "seconds_available": 180, "basis": "reported", "sequence": "cloud_key_to_admin"},
+    {"need_id": "cl_admin_to_models", "profile_id": "demo_cloud_audit_to_siem", "signal": "New administrator created", "harm": "AI models run on our account", "seconds_available": 2820, "basis": "reported", "sequence": "cloud_key_to_admin"},
+    {"need_id": "cl_admin_to_keys", "profile_id": "demo_cloud_audit_to_siem", "signal": "New administrator created", "harm": "Keys created for other users", "seconds_available": 2940, "basis": "reported", "sequence": "cloud_key_to_admin"},
+    {"need_id": "lx_terminal_to_credentials", "profile_id": "demo_linux_login_to_siem", "signal": "Terminal opened without a login", "harm": "Cloud credentials read", "seconds_available": 30, "basis": "reported", "sequence": "notebook_to_database"},
+    {"need_id": "lx_credentials_to_cloud", "profile_id": "demo_linux_login_to_siem", "signal": "Cloud credentials read", "harm": "Stolen key used in the cloud account", "seconds_available": 3737, "basis": "reported", "sequence": "notebook_to_database"},
+    {"need_id": "lx_sessions_to_dump", "profile_id": "demo_linux_login_to_siem", "signal": "One SSH key used from several addresses", "harm": "Database tables copied", "seconds_available": 113, "basis": "reported", "sequence": "notebook_to_database"}
+  ]
+}

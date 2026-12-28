@@ -1,0 +1,27 @@
+{
+  "AlertName": "Application self-assigned Global Administrator role",
+  "Severity": "High",
+  "Product": "Microsoft Defender XDR",
+  "Tenant": "ispdemo-tenant",
+  "TimeGenerated": "2026-12-16T03:24:41Z",
+  "Application": "mspbackup-connector",
+  "Timeline": [
+    {
+      "Time": "2026-12-16T03:23:52Z",
+      "Table": "AuditLogs",
+      "OperationName": "Add member to role",
+      "InitiatedBy": "mspbackup-connector",
+      "Role": "Privileged Role Administrator",
+      "Result": "failure"
+    },
+    {
+      "Time": "2026-12-16T03:24:41Z",
+      "Table": "AuditLogs",
+      "OperationName": "Add member to role",
+      "InitiatedBy": "mspbackup-connector",
+      "Role": "Global Administrator",
+      "Result": "success"
+    }
+  ],
+  "Note": "The app holds the permission RoleManagement.ReadWrite.Directory."
+}

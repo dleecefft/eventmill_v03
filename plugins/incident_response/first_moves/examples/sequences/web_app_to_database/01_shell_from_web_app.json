@@ -1,0 +1,28 @@
+{
+  "AlertName": "Suspicious shell execution from PHP application",
+  "Severity": "High",
+  "Product": "Microsoft Defender for Endpoint",
+  "TimeGenerated": "2026-12-01T14:00:24Z",
+  "DeviceName": "portal-web-01",
+  "Evidence": [
+    {
+      "Time": "2026-12-01T14:00:00Z",
+      "Account": "www-data",
+      "ParentProcess": "php-fpm: pool www",
+      "ProcessCommandLine": "sh -c id; uname -a; ulimit -a"
+    },
+    {
+      "Time": "2026-12-01T14:00:09Z",
+      "Account": "www-data",
+      "ParentProcess": "php-fpm: pool www",
+      "ProcessCommandLine": "sh -c php -i | grep -E 'disable_functions|open_basedir'"
+    },
+    {
+      "Time": "2026-12-01T14:00:21Z",
+      "Account": "www-data",
+      "ParentProcess": "php-fpm: pool www",
+      "ProcessCommandLine": "sh -c echo ---3---; ls -la /var/www/portal /var/www/portal/includes"
+    }
+  ],
+  "Description": "The PHP worker started shells that ran discovery commands. Requests came from 198.51.100.77."
+}

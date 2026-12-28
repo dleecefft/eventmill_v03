@@ -1,0 +1,49 @@
+{
+  "alert": "Repeated role assumption failures followed by success",
+  "severity": "Medium",
+  "product": "Microsoft Sentinel",
+  "table": "AWSCloudTrail",
+  "RecipientAccountId": "111122223333",
+  "TimeGenerated": "2026-12-17T20:06:38Z",
+  "Events": [
+    {
+      "TimeGenerated": "2026-12-17T20:06:00Z",
+      "EventName": "AssumeRole",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201",
+      "Role": "admin",
+      "ErrorCode": "AccessDenied"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:06:07Z",
+      "EventName": "AssumeRole",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201",
+      "Role": "Administrator",
+      "ErrorCode": "AccessDenied"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:06:15Z",
+      "EventName": "AssumeRole",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201",
+      "Role": "OrganizationAccountAccessRole",
+      "ErrorCode": "AccessDenied"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:06:29Z",
+      "EventName": "AssumeRole",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201",
+      "Role": "netadmin"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:06:38Z",
+      "EventName": "AssumeRole",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201",
+      "Role": "account"
+    }
+  ],
+  "Context": "rag-loader has not assumed a role in the last 90 days."
+}

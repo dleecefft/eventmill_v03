@@ -1,0 +1,8 @@
+Splunk notable: New script files written by upload handlers on several servers
+urgency=high
+search window: 2026-12-01 14:11:00 to 14:13:00 UTC
+2026-12-01T14:11:36Z host=peer-app-01 src=portal-web-01 POST /upload.php 200 new_file=/var/www/billing/uploads/img_8841.php owner=www-data
+2026-12-01T14:12:20Z host=peer-app-02 src=portal-web-01 POST /upload.php 200 new_file=/var/www/prov/uploads/img_8842.php owner=www-data
+2026-12-01T14:12:58Z host=etl-01 src=portal-web-01 POST /upload.php 200 new_file=/opt/etl/web/uploads/img_8843.php owner=tomcat
+context: no deployment is recorded for these hosts today
+context: upload folders held no .php files in the previous 30 days

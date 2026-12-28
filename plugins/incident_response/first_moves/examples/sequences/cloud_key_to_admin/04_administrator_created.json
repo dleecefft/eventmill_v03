@@ -1,0 +1,33 @@
+{
+  "alert": "New user given administrator access",
+  "severity": "High",
+  "product": "Microsoft Sentinel",
+  "table": "AWSCloudTrail",
+  "RecipientAccountId": "111122223333",
+  "TimeGenerated": "2026-12-17T20:11:09Z",
+  "Events": [
+    {
+      "TimeGenerated": "2026-12-17T20:11:00Z",
+      "EventName": "CreateUser",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/ops-frederick",
+      "SourceIpAddress": "203.0.113.201",
+      "NewUser": "backup-admin2"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:11:05Z",
+      "EventName": "AttachUserPolicy",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/ops-frederick",
+      "SourceIpAddress": "203.0.113.201",
+      "NewUser": "backup-admin2",
+      "Policy": "AdministratorAccess"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:11:09Z",
+      "EventName": "CreateAccessKey",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/ops-frederick",
+      "SourceIpAddress": "203.0.113.201",
+      "NewUser": "backup-admin2"
+    }
+  ],
+  "Context": "ops-frederick is an existing administrator. Its access key was created by function ec2-init minutes earlier."
+}

@@ -1,0 +1,25 @@
+{
+  "AlertName": "Suspicious access to sensitive files by a web process",
+  "Severity": "Medium",
+  "Product": "Microsoft Defender for Endpoint",
+  "TimeGenerated": "2026-12-01T14:02:48Z",
+  "DeviceName": "portal-web-01",
+  "Evidence": [
+    {
+      "Time": "2026-12-01T14:02:31Z",
+      "Account": "www-data",
+      "ProcessCommandLine": "sh -c echo ---17---; cat /var/www/portal/config/security.php"
+    },
+    {
+      "Time": "2026-12-01T14:02:39Z",
+      "Account": "www-data",
+      "ProcessCommandLine": "sh -c echo ---18---; grep -n 'function decode' -A20 /var/www/portal/includes/crypt.php"
+    },
+    {
+      "Time": "2026-12-01T14:02:47Z",
+      "Account": "www-data",
+      "ProcessCommandLine": "sh -c echo ---19---; cat /var/www/portal/config/db.php"
+    }
+  ],
+  "Description": "19 distinct commands from the same web worker since 14:00:00 UTC."
+}

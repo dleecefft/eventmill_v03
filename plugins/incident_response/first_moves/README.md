@@ -33,6 +33,20 @@ orchestration decision tree or the SOC case assistant.
   options before it recommends one, and code drops an action the system has no
   control for. If the pack does not say, the action shows what it DEPENDS ON: a
   block needs a network protection device the SOC can update.
+- **Observation profiles (0.3.3).** An optional pack file records how late, and
+  how completely, evidence can be seen. See below.
+- **End open sessions (0.3.4).** `end_sessions` cuts an account's open sessions and
+  leaves its password alone. It is quick and easy to undo, but a stolen password still
+  works, so reset that as well. Both actions on one account count once towards the
+  limit per card. An own pack needs the action in `tools.json`, a control for it on each
+  system, and a look at the `protected` accounts; `check_pack` lists what is missing.
+  Give `--contained <account>` only once its password or key has changed: the card then
+  stops suggesting a reset.
+- **Delay on the card (0.3.4).** Under each check the card says how late its evidence
+  arrives. If the alert's own events are not due yet it says TOO EARLY and when to run
+  the check again. It changes no assessment and holds back no action.
+- **Model usage on the card (0.3.4).** The last lines show the model, calls, seconds,
+  tokens and estimated cost. The same totals are in `model_usage` in the JSON result.
 - Limit: `--from host` counts for that one card. Say it again on the next result.
 
 ## Version 0.2: a decision tree built on the fly (2026-12-19)
@@ -139,6 +153,7 @@ design so the tool works before any prep:
 | `systems.json` | Important systems: hostnames, exposure, stack, data, what they talk to (and whether credentials sit on the host), peer group, crown jewel, permitted actions, owner |
 | `contacts.json` | Incident lead, owners, where authorised tests are registered |
 | `rules.json` | Contain-on-sight rows: stage, signal origin, default decision, keywords, fastest check, action, source; and the containment budget |
+| `observation_constraints.json` (optional, v0.3.3) | How late and how completely evidence can be seen on each observation path. Not sent to the model |
 | `policy.json` (optional, v0.2) | Contain-on-sight floor (`off`, `host_telemetry`, `any_match`), what to do with targets the pack does not know (`contain_unless_protected`, `hold_for_lead`, `allowlist_only`), default block duration |
 
 v0.2 also adds to `tools.json` actions (`scope`, `accepted_evidence`,
@@ -158,6 +173,32 @@ Prep in about 30 minutes:
    before starting it, or pass `--pack_dir`.
 
 Keep the pack small (it goes into every prompt) and free of secrets.
+
+### Record how late evidence arrives (optional)
+
+An event happening does not mean you can query it yet. A check that runs too
+early finds nothing and looks like good news. Record what your team knows in
+`observation_constraints.json`, with the people who run the logging:
+
+1. Pick two or three paths that matter, for example firewall to SIEM, endpoint
+   sensor to its console, and cloud audit log to SIEM.
+2. For each, ask the owner: is logging on, what is missing, how long after an
+   event can we query it, and what makes that worse? The owner can be a team or
+   an on-call route from `contacts.json`.
+3. Write down what you were told and its basis: `measured`, `documented`,
+   `estimated` or `unknown`. Leave unknown delays as `null`. Zero means measured
+   as zero.
+4. Replace the invented samples. `check_pack` lists wrong values as
+   `invalid` and missing facts as `optional`; neither stops a card.
+
+`check_pack` then shows how many responses each collection interval leaves time for.
+How to read that, and build a list of what to fix first:
+`pack/observation_constraints.README.md`.
+
+The card uses this only to say how late a check's evidence arrives. The samples are
+used, and labelled SAMPLE DATA, until the pack has a profile of its own. It runs no
+checks, does not prove that data is complete, and changes no verdict or action. Fields, and the rules for a tool that
+reads them: `docs/specs/first_moves_observation_profiles.md`.
 
 ## Limits
 

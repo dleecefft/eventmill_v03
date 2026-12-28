@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "scenario_id": "cloud_key_to_admin",
+  "sequence_start": "2026-12-17T20:00:00Z",
+  "records": [
+    {
+      "file": "01_access_key_new_address.json",
+      "evidence_window_end_offset_seconds": 9,
+      "available_offset_seconds": 9,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "02_role_attempts.json",
+      "evidence_window_end_offset_seconds": 398,
+      "available_offset_seconds": 398,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "03_function_code_replaced.json",
+      "evidence_window_end_offset_seconds": 532,
+      "available_offset_seconds": 532,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "04_administrator_created.json",
+      "evidence_window_end_offset_seconds": 669,
+      "available_offset_seconds": 669,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "05_model_calls_after_quiet.json",
+      "evidence_window_end_offset_seconds": 3521,
+      "available_offset_seconds": 3521,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "06_keys_for_other_users.json",
+      "evidence_window_end_offset_seconds": 3613,
+      "available_offset_seconds": 3613,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    }
+  ]
+}

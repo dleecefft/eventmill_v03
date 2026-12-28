@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "scenario_id": "notebook_to_database",
+  "sequence_start": "2026-12-17T18:23:44Z",
+  "records": [
+    {
+      "file": "01_terminal_without_login.txt",
+      "evidence_window_end_offset_seconds": 1,
+      "available_offset_seconds": 1,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "02_credential_files_read.json",
+      "evidence_window_end_offset_seconds": 30,
+      "available_offset_seconds": 30,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "03_secrets_read_burst.txt",
+      "evidence_window_end_offset_seconds": 3789,
+      "available_offset_seconds": 3789,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "04_bastion_parallel_sessions.txt",
+      "evidence_window_end_offset_seconds": 4119,
+      "available_offset_seconds": 4119,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "05_database_tables_copied.txt",
+      "evidence_window_end_offset_seconds": 4119,
+      "available_offset_seconds": 4119,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    }
+  ]
+}

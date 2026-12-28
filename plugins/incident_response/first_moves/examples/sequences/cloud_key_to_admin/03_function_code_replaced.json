@@ -1,0 +1,40 @@
+{
+  "alert": "Lambda function code replaced several times",
+  "severity": "High",
+  "product": "Microsoft Sentinel",
+  "table": "AWSCloudTrail",
+  "RecipientAccountId": "111122223333",
+  "TimeGenerated": "2026-12-17T20:08:52Z",
+  "Events": [
+    {
+      "TimeGenerated": "2026-12-17T20:08:00Z",
+      "EventName": "UpdateFunctionConfiguration",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201",
+      "FunctionName": "ec2-init",
+      "Change": "timeout 3 to 30 seconds"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:08:06Z",
+      "EventName": "UpdateFunctionCode",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201",
+      "FunctionName": "ec2-init"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:08:27Z",
+      "EventName": "UpdateFunctionCode",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201",
+      "FunctionName": "ec2-init"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:08:52Z",
+      "EventName": "UpdateFunctionCode",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/rag-loader",
+      "SourceIpAddress": "203.0.113.201",
+      "FunctionName": "ec2-init"
+    }
+  ],
+  "Context": "No pull request or pipeline run matches. The function's own role can manage IAM users."
+}

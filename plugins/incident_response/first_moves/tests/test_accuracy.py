@@ -865,7 +865,10 @@ class TestDisruptionOptions:
         data = replay(tool, "07_service_principal_admin.json")
         assert data["card"]["unavailable"][0]["action_id"] == "block_source_ip"
         assert "NOT POSSIBLE, block source address" in data["visualization"]
-        assert "Instead: Reset credential, keep the account" in data["visualization"]
+        assert (
+            "Instead: End open sessions, keep the password or Reset credential, keep "
+            "the account"
+        ) in data["visualization"]
 
     def test_an_unknown_system_gets_the_caveat(self, pack):
         alert = "Source: F5 WAF\nhost=hr-intranet-03 src_ip=198.51.100.23 attack"
@@ -893,8 +896,18 @@ class TestDisruptionOptions:
             if o.get("automation_candidate")
         }
         assert ("edge_firewall", "block_source_ip") in found
-        assert {aid for _, aid in found} == {"block_source_ip"}
-        assert not {s for s, _ in found} & {"m365_tenant", "msp_backup_app", "aws_prod"}
+        assert {s for s, aid in found if aid == "end_sessions"} == {
+            "m365_tenant",
+            "msp_backup_app",
+        }
+        assert {aid for _, aid in found} == {"block_source_ip", "end_sessions"}
+        assert "aws_prod" not in {s for s, _ in found}
+
+    def test_local_accounts_are_never_a_candidate(self, pack):
+        system = cardlib.systems_by_id(pack)["edge_firewall"]
+        system["disruption"]["end_sessions"] = "cloud_sessions"
+        option = cardlib.disruption_option(pack, "edge_firewall", "end_sessions")
+        assert option["soc_can_change"] and not option["automation_candidate"]
 
     def test_an_older_pack_loads_and_shows_the_caveat(self, pack):
         old = copy.deepcopy(pack)

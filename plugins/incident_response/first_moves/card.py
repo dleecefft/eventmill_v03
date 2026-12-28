@@ -35,7 +35,9 @@ from pathlib import Path
 from typing import Any
 
 PACK_FILES = ("tools.json", "systems.json", "contacts.json", "rules.json")
-OPTIONAL_PACK_FILES = ("policy.json",)
+OBSERVATION_FILE = "observation_constraints.json"
+OBSERVATION_README = "observation_constraints.README.md"
+OPTIONAL_PACK_FILES = ("policy.json", OBSERVATION_FILE, OBSERVATION_README)
 
 STAGES = ("knock", "foothold", "reach", "spread", "unclear")
 DECISIONS = ("contain_now", "check_first")
@@ -165,6 +167,15 @@ def load_pack(pack_dir: Path) -> dict[str, Any]:
         policy.update(_read_json(policy_path))
         pack["_policy_file"] = str(policy_path)
     pack["policy"] = policy
+    # Design input only: a broken file is reported by check_pack, never blocks a card.
+    observation_path = pack_dir / OBSERVATION_FILE
+    if observation_path.is_file():
+        try:
+            pack["observation_constraints"] = json.loads(
+                observation_path.read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError, RecursionError) as exc:
+            pack["_observation_error"] = f"{observation_path} cannot be read: {exc}"
     return pack
 
 
@@ -240,6 +251,7 @@ def disruption_option(
             and control.get("automatable") is True
             and action.get("reversible") is True
             and action.get("disruption") == "low"
+            and not (action.get("scope") == "account" and has_local_accounts(system))
         ),
     }
 
@@ -424,8 +436,20 @@ def check_pack(pack: dict[str, Any]) -> list[str]:
         label = entry.get("match") or f"entry {n}"
         if not entry.get("reason"):
             gaps.append(f"protected {label}: no reason; the analyst will ask why")
-        if not entry.get("blocks"):
+        blocks = entry.get("blocks") or []
+        if not blocks:
             gaps.append(f'protected {label}: no blocks list (use ["*"] for all)')
+        elif entry.get("kind") == "account" and "*" not in blocks:
+            open_to = [
+                a
+                for a, act in acts.items()
+                if act.get("scope") == "account" and a not in blocks
+            ]
+            if open_to:
+                gaps.append(
+                    f"protected {label}: still allows {', '.join(open_to)}; add it to "
+                    "blocks if that would hurt too"
+                )
     if not any(s.get("crown_jewel") for s in systems.values()):
         gaps.append(
             "systems: no crown jewel marked; look-elsewhere checks will be empty"
@@ -1543,18 +1567,24 @@ def lockout_risk(
     text: str,
     link: tuple[str, dict[str, Any]] | None,
     sme: dict[str, Any] | None,
+    keeps_credential: bool = False,
 ) -> str | None:
-    """Why changing this credential could cut the organisation off."""
+    """Why acting on this credential could cut the organisation off."""
     risks = []
     if any(_ADMIN_NAME.search(f) for f in _account_forms(name)) or any(
         _named_in(name, line) and _ADMIN_ROLE.search(line) for line in text.splitlines()
     ):
         who = f"the {sme['role']}" if sme else "its owner"
+        if keeps_credential:
+            return (
+                "looks like an administrator, who may be using one of these sessions "
+                f"to respond. Check with {who} first, and keep a way in open"
+            )
         risks.append(
             f"looks like an administrator. Confirm an alternate admin account with {who} "
             "before anything changes, and disable it only if the attacker created it"
         )
-    if link:
+    if link and not keeps_credential:
         risks.append(
             f"{link[0]} stores it to reach {link[1].get('system_id')}. It must be "
             "updated there too, or that link stops"
@@ -1875,7 +1905,8 @@ def validate_card(
                             "contact": hit.get("contact"),
                         }
                     )
-        return out[:6]
+        shown = _uniq([d["target"] for d in out], 6)
+        return [d for d in out if d["target"] in shown]
 
     def _gate(item: dict[str, Any], floor: bool = False) -> None:
         aid, target = item.get("action_id"), item.get("target")
@@ -1926,7 +1957,13 @@ def validate_card(
                 sme = account_sme(target, sid, link, pack)
                 if sme:
                     item["confirm_with"] = sme
-                risk = lockout_risk(target, evidence_text, link, sme)
+                risk = lockout_risk(
+                    target,
+                    evidence_text,
+                    link,
+                    sme,
+                    act.get("keeps_credential") is True,
+                )
                 if risk:
                     item["lockout_risk"] = risk
             if any(_same_account(target, c) for c in contained):
@@ -2169,14 +2206,28 @@ def validate_card(
                     escalate.append(
                         f"isolate {extra.get('target')} (whole {group} group)"
                     )
-    while len(kept) > max_actions:
+
+    def _units() -> int:
+        """Actions counted by what they hit: one account is one, however many steps."""
+        return len(
+            {
+                ("account" if scope == "account" else i["action_id"], i["target"])
+                for i in kept
+                for scope in [action_scope(i["action_id"], acts[i["action_id"]])]
+            }
+        )
+
+    while _units() > max_actions:
         extra = kept.pop()
         escalate.append(
             f"{extra.get('action_id')} on {extra.get('target')} (over the per-card budget)"
         )
     # The most easily reversed step goes first; nothing else has to wait for it.
     kept.sort(
-        key=lambda i: action_scope(i["action_id"], acts[i["action_id"]]) != "edge"
+        key=lambda i: (
+            action_scope(i["action_id"], acts[i["action_id"]]) != "edge",
+            acts[i["action_id"]].get("keeps_credential") is not True,
+        )
     )
     if (systems.get(sid) or {}).get("type") == "network_device":
         for i in kept:
@@ -2434,6 +2485,8 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         if not card.get("containment"):
             out.append(f" No model judged this alert. CALL {lead_txt}, and run the check below.")
     branch = card.get("branch") or {}
+    if branch.get("early_check"):
+        out.append(f" ! {branch['early_check']}")
     if branch.get("step", 1) > 1:
         out.append(f" Branch {branch['step']}, after your check ({ANALYST_REPORTED}):")
         out.append(f"   {branch.get('check_result_summary') or ''}")
@@ -2501,6 +2554,10 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         )
         for line in str(fc.get("query", "")).splitlines() or [""]:
             out.append(f"     {line}")
+        seen = fc.get("observation")
+        if seen:
+            mark = "! " if seen["state"] in ("too_early", "logging_off") else ""
+            out.append(f"   {mark}{seen['text']}")
         out.append(
             f"   Threshold: {fc.get('threshold', '')}  [{fc.get('source_tag')}, untested]"
         )

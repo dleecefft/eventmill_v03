@@ -1,0 +1,29 @@
+{
+  "alert": "First use of AI models in this account",
+  "severity": "Medium",
+  "product": "Microsoft Sentinel",
+  "table": "AWSCloudTrail",
+  "RecipientAccountId": "111122223333",
+  "TimeGenerated": "2026-12-17T20:58:41Z",
+  "Events": [
+    {
+      "TimeGenerated": "2026-12-17T20:58:00Z",
+      "EventName": "GetModelInvocationLoggingConfiguration",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/backup-admin2",
+      "SourceIpAddress": "203.0.113.214"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:58:12Z",
+      "EventName": "InvokeModel",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/backup-admin2",
+      "SourceIpAddress": "203.0.113.214"
+    },
+    {
+      "TimeGenerated": "2026-12-17T20:58:41Z",
+      "EventName": "InvokeModel",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/backup-admin2",
+      "SourceIpAddress": "203.0.113.214"
+    }
+  ],
+  "Context": "No activity from this user between 20:11 and 20:58 UTC. Model invocation logging is off."
+}

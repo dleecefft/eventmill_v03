@@ -1008,7 +1008,7 @@ class TestPackActions:
         data = tool.execute(
             {"action": "pack_template", "output_dir": str(out)}, ctx()
         ).result
-        assert len(data["files"]) == 5
+        assert len(data["files"]) == 7
         assert (out / "policy.json").is_file()
         assert tool.execute({"action": "check_pack", "pack_dir": str(out)}, ctx()).ok
 

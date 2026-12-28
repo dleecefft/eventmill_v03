@@ -118,7 +118,8 @@
           "type": [
             "object",
             "null"
-          ]
+          ],
+          "description": "observation says how late this check's evidence arrives: state (too_early, behind, logging_off, unknown), delay_seconds, basis, example, not_before, text."
         },
         "containment": {
           "type": "array",
@@ -308,11 +309,26 @@
       ],
       "description": "Set when the provider refused the request: model, stage, reason, explained, message."
     },
+    "model_usage": {
+      "type": "object",
+      "description": "Totals for the model calls behind this card: calls, failed_calls, models, tokens (output includes thinking), estimated cost_usd, model_seconds. null means not reported, never zero."
+    },
     "llm_calls": {
       "type": "array",
       "items": {
         "type": "object"
       }
+    },
+    "observation_profiles": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "check_pack only. Normalised observation profiles; null means unknown, never zero. See docs/specs/first_moves_observation_profiles.md."
+    },
+    "response_gap": {
+      "type": ["object", "null"],
+      "description": "check_pack only. How many responses each collection option leaves time for, per path and overall. example is true when it rests on the shipped invented values."
     },
     "gaps": {
       "type": "array",

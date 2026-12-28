@@ -57,7 +57,7 @@ Hard rules:
 appear in the pack. If something you need is missing, say so in uncertainty; do \
 not invent it. An isolation target is the hostname the alert names, or its \
 system_id. A block_source_ip target is one external address from src_ips, never an \
-address our side called. A revoke_account target is one key, role, session or \
+address our side called. A revoke_account or end_sessions target is one key, role, session or \
 account exactly as the alert writes it, or a "credential" named in the pack: never \
 a system_id or a whole cloud account. If you cannot name it, make finding it the \
 fastest_check.
@@ -66,6 +66,11 @@ the password or key and end its sessions while the account stays enabled. Never 
 advise disabling, locking or deleting an account unless the evidence shows the \
 attacker created it. For an administrator, say to confirm an alternate admin \
 account with its owner first.
+- end_sessions, where the pack has it, cuts the account's open sessions and leaves the \
+password or key working. It is enough alone only when a session or token was taken and \
+the password or key was not. revoke_account already ends sessions, so add end_sessions \
+for the same account only when a session is open now and the reset must wait for \
+someone else. The two together count as one containment item.
 - An embedded account (local to an appliance, or stored in a system's settings) is \
 kept by that system's experts, and the analyst often cannot reset it. Say "confirm \
 with device SME" for an appliance, or "confirm with system SME" for anything else, \
@@ -200,6 +205,10 @@ PRIOR_KEYS = (
 def compact_prior(card: dict[str, Any]) -> str:
     """The previous card, trimmed to what the next branch needs."""
     keep = {k: card.get(k) for k in PRIOR_KEYS if card.get(k) not in (None, [], {})}
+    # Observation delays are for the analyst; they stay out of the prompt (ADR 0004).
+    for key, private in (("fastest_check", "observation"), ("branch", "early_check")):
+        if isinstance(keep.get(key), dict):
+            keep[key] = {k: v for k, v in keep[key].items() if k != private}
     return json.dumps(keep, separators=(",", ":"))[:6000]
 
 

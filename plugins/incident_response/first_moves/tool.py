@@ -28,6 +28,7 @@ import shutil
 import sys
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,7 @@ def _load_sibling(module_file: str, alias: str):
 
 cardlib = _load_sibling("card.py", "first_moves_card")
 promptlib = _load_sibling("prompt.py", "first_moves_prompt")
+obslib = _load_sibling("observations.py", "first_moves_observations")
 
 
 @dataclass
@@ -83,13 +85,101 @@ def _hints():
     return QueryHints(needs_structured_output=True, thinking_level=THINKING_LEVEL)
 
 
+def _call_cost(call: dict[str, Any]) -> dict[str, Any]:
+    """Tokens and estimated cost of one call; None where nothing was reported."""
+    usage = call.get("token_usage") or {}
+    out: dict[str, Any] = dict.fromkeys(
+        ("input_tokens", "output_tokens", "thinking_tokens", "cost_usd", "prices_as_of")
+    )
+    if not usage:
+        return out
+    out["input_tokens"] = int(usage.get("prompt_tokens") or 0)
+    out["output_tokens"] = int(usage.get("completion_tokens") or 0)
+    if usage.get("thinking_tokens") is not None:
+        out["thinking_tokens"] = int(usage["thinking_tokens"])
+    try:
+        from framework.llm.providers import (
+            billed_output_tokens,
+            estimate_cost_usd,
+            price_for,
+        )
+    except ImportError:  # pragma: no cover - framework always present at runtime
+        return out
+    out["output_tokens"] = billed_output_tokens(usage)
+    if call.get("provider_id"):
+        price = price_for(call["provider_id"], call.get("model_used"))
+        out["cost_usd"] = estimate_cost_usd(price, usage)
+        out["prices_as_of"] = (price or {}).get("as_of")
+    return out
+
+
+def model_usage(calls: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the model calls behind one card used. Output includes thinking."""
+    rows = [_call_cost(c) for c in calls]
+
+    def total(key: str) -> Any:
+        known = [r[key] for r in rows if r[key] is not None]
+        return sum(known) if known else None
+
+    cost = total("cost_usd")
+    return {
+        "calls": len(calls),
+        "failed_calls": sum(1 for c in calls if not c.get("ok")),
+        "models": list(
+            dict.fromkeys(
+                "/".join(str(c[k]) for k in ("provider_id", "model_used") if c.get(k))
+                or "model not reported"
+                for c in calls
+            )
+        ),
+        "input_tokens": total("input_tokens"),
+        "output_tokens": total("output_tokens"),
+        "thinking_tokens": total("thinking_tokens"),
+        "usage_complete": all(r["input_tokens"] is not None for r in rows),
+        "cost_usd": None if cost is None else round(cost, 6),
+        "cost_complete": all(r["cost_usd"] is not None for r in rows),
+        "prices_as_of": next((r["prices_as_of"] for r in rows if r["prices_as_of"]), None),
+        "model_seconds": round(sum(c.get("elapsed_seconds") or 0 for c in calls), 2),
+    }
+
+
+def render_usage(usage: dict[str, Any]) -> str:
+    if not usage["calls"]:
+        return "MODEL USAGE: no model call"
+    count = f"{usage['calls']} call{'s' if usage['calls'] != 1 else ''}"
+    if usage["failed_calls"]:
+        count += f" ({usage['failed_calls']} failed)"
+    lines = [
+        f"MODEL USAGE: {', '.join(usage['models'])}, {count}, "
+        f"{usage['model_seconds']:.1f}s"
+    ]
+    if usage["input_tokens"] is None:
+        lines.append("  Tokens: not reported by the provider")
+    else:
+        thinking = usage["thinking_tokens"]
+        lines.append(
+            f"  Tokens: {usage['input_tokens']:,} in, {usage['output_tokens']:,} out"
+            + ("" if thinking is None else f" ({thinking:,} of them thinking)")
+            + ("" if usage["usage_complete"] else "; some calls reported none")
+        )
+    if usage["cost_usd"] is None:
+        lines.append("  Cost: unknown")
+    else:
+        lines.append(
+            f"  Cost: about ${usage['cost_usd']:.4f}, estimated from prices of "
+            f"{usage['prices_as_of'] or 'unknown date'}"
+            + ("" if usage["cost_complete"] else "; some calls not priced")
+        )
+    return "\n".join(lines)
+
+
 class FirstMoves:
     """Grounded first-moves card for a pasted alert."""
 
     def metadata(self) -> dict[str, Any]:
         return {
             "tool_name": "first_moves",
-            "version": "0.3.2",
+            "version": "0.3.4",
             "pillar": "incident_response",
         }
 
@@ -161,17 +251,25 @@ class FirstMoves:
 
     def _check_pack(self, pack: dict[str, Any], pack_dir: Path) -> ToolResult:
         gaps = cardlib.check_pack(pack)
+        invalid, advisory = obslib.check(pack)
+        gaps += [f"observation profiles, invalid: {g}" for g in invalid]
+        gaps += [f"observation profiles, optional: {g}" for g in advisory]
         lines = [
             f"Pack: {pack_dir}",
             f"{len(gaps)} gap(s)" if gaps else "No gaps found.",
         ]
         lines += [f"  - {g}" for g in gaps]
+        response_gap = obslib.response_gap(pack)
+        if response_gap:
+            lines += obslib.render_gap(response_gap)
         return ToolResult(
             ok=True,
             result={
                 "action": "check_pack",
                 "pack_dir": str(pack_dir),
                 "gaps": gaps,
+                "observation_profiles": obslib.profiles(pack),
+                "response_gap": response_gap,
                 "visualization": "\n".join(lines),
             },
         )
@@ -186,9 +284,12 @@ class FirstMoves:
         output_dir.mkdir(parents=True, exist_ok=True)
         written = []
         for name in cardlib.PACK_FILES + cardlib.OPTIONAL_PACK_FILES:
-            if not (pack_dir / name).is_file():
+            source = pack_dir / name
+            if name.startswith("observation_") and not source.is_file():
+                source = DEFAULT_PACK_DIR / name
+            if not source.is_file():
                 continue
-            shutil.copyfile(pack_dir / name, output_dir / name)
+            shutil.copyfile(source, output_dir / name)
             written.append(str(output_dir / name))
         viz = "\n".join(
             [
@@ -288,6 +389,17 @@ class FirstMoves:
             if refusal:
                 card["_source"]["refusal"] = refusal
             card, notes = cardlib.validate_card(card, alert_text, pack, **checks)
+        try:
+            obslib.annotate(
+                card,
+                pack,
+                f"{alert_text}\n{check_result or ''}",
+                datetime.now(UTC),
+                prior_card,
+            )
+        except Exception as exc:  # noqa: BLE001 - advice about delay never costs a card
+            notes.append(f"observation delay not shown ({type(exc).__name__})")
+        usage = model_usage(calls)
         text = cardlib.render_card(card, notes, pack)
         elapsed = round(time.monotonic() - started, 2)
         return ToolResult(
@@ -303,10 +415,11 @@ class FirstMoves:
                 "card": card,
                 "validator_notes": notes,
                 "llm_calls": calls,
+                "model_usage": usage,
                 "pack_dir": str(pack_dir),
                 "alert_chars": len(alert_text),
                 "elapsed_seconds": elapsed,
-                "visualization": text + f"\n({mode}, {elapsed}s)",
+                "visualization": f"{text}\n{render_usage(usage)}\n({mode}, {elapsed}s)",
             },
         )
 
@@ -314,6 +427,7 @@ class FirstMoves:
         reply_text = None
         problem = "empty reply"
         for attempt in range(2):
+            asked = time.monotonic()
             try:
                 response = llm.query_text(
                     prompt=(
@@ -331,6 +445,7 @@ class FirstMoves:
                         "attempt": attempt,
                         "ok": False,
                         "error": f"{type(exc).__name__}: {exc}",
+                        "elapsed_seconds": round(time.monotonic() - asked, 2),
                     }
                 )
                 return None, f"model call raised {type(exc).__name__}"
@@ -338,6 +453,8 @@ class FirstMoves:
                 {
                     "attempt": attempt,
                     "ok": bool(getattr(response, "ok", False)),
+                    "elapsed_seconds": round(time.monotonic() - asked, 2),
+                    "provider_id": getattr(response, "provider_id", None),
                     "model_used": getattr(response, "model_used", None),
                     "truncated": bool(getattr(response, "truncated", False)),
                     "finish_reason": getattr(response, "finish_reason", None),
@@ -412,6 +529,8 @@ class FirstMoves:
         fc = card.get("fastest_check") or {}
         if fc.get("question"):
             parts.append(f"Check (not run): {fc['question'][:200]}")
+            if (fc.get("observation") or {}).get("state") == "too_early":
+                parts.append("Too early: an empty result proves nothing yet.")
         notes = data.get("validator_notes") or []
         if notes:
             parts.append(

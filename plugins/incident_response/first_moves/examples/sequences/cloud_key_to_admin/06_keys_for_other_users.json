@@ -1,0 +1,25 @@
+{
+  "alert": "Access keys created for other users",
+  "severity": "High",
+  "product": "Microsoft Sentinel",
+  "table": "AWSCloudTrail",
+  "RecipientAccountId": "111122223333",
+  "TimeGenerated": "2026-12-17T21:00:13Z",
+  "Events": [
+    {
+      "TimeGenerated": "2026-12-17T21:00:00Z",
+      "EventName": "CreateAccessKey",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/backup-admin2",
+      "SourceIpAddress": "203.0.113.214",
+      "TargetUser": "n8n-automation"
+    },
+    {
+      "TimeGenerated": "2026-12-17T21:00:13Z",
+      "EventName": "CreateAccessKey",
+      "UserIdentityArn": "arn:aws:iam::111122223333:user/backup-admin2",
+      "SourceIpAddress": "203.0.113.214",
+      "TargetUser": "notebook-pipeline"
+    }
+  ],
+  "Context": "Both users already had one active key."
+}

@@ -1,0 +1,12 @@
+Alert: Application account read subscriber tables outside its normal pattern
+Severity: High
+Source: Oracle unified audit via SIEM
+Database host: subdb-01
+Time: 2026-12-01 14:05:31 to 14:07:40 UTC
+2026-12-01T14:05:31Z LOGON FAILED ORA-01017 dbuser=PORTAL_ADMIN client_host=portal-web-01 program=php
+2026-12-01T14:05:44Z LOGON FAILED ORA-01017 dbuser=PORTAL_RO client_host=portal-web-01 program=php
+2026-12-01T14:06:58Z LOGON OK dbuser=PORTAL_APP client_host=portal-web-01 program=php
+2026-12-01T14:07:02Z SELECT object=SUBS.SUBSCRIBERS dbuser=PORTAL_APP
+2026-12-01T14:07:21Z SELECT object=SUBS.SUBSCRIBERS,SUBS.SERVICES dbuser=PORTAL_APP
+2026-12-01T14:07:40Z SELECT object=SUBS.SUBSCRIBERS,SUBS.CPE_DEVICES dbuser=PORTAL_APP
+Baseline: PORTAL_APP reads one subscriber at a time, by account number.

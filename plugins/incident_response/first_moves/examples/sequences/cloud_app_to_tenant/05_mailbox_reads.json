@@ -1,0 +1,25 @@
+{
+  "AlertName": "Mailbox access by an application from a new address",
+  "Severity": "High",
+  "Product": "Microsoft Defender XDR",
+  "Tenant": "ispdemo-tenant",
+  "TimeGenerated": "2026-12-16T03:46:20Z",
+  "Application": "mspbackup-connector",
+  "Timeline": [
+    {
+      "Time": "2026-12-16T03:38:05Z",
+      "Table": "AADServicePrincipalSignInLogs",
+      "ServicePrincipalName": "n8n-m365-connector",
+      "IPAddress": "203.0.113.131",
+      "ResultType": "0"
+    },
+    {
+      "Time": "2026-12-16T03:46:20Z",
+      "Table": "OfficeActivity",
+      "Operation": "MailItemsAccessed",
+      "ServicePrincipalName": "n8n-m365-connector",
+      "Mailboxes": 17
+    }
+  ],
+  "Note": "Two of the 17 mailboxes belong to the finance team."
+}

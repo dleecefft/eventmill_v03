@@ -1,0 +1,7 @@
+Alert: Many internal services probed from one VPN address
+Severity: Medium
+Source: Zeek connection log via SIEM
+Source address: 10.20.250.14 (staff VPN pool)
+Time: 2026-12-18 01:48:40 to 01:51:12 UTC
+Detail: 214 connection attempts to 61 internal addresses on ports 88, 389, 445, 3389, 5985 and 9392. 37 answered, including dc-01, dc-02 and backup-01.
+Baseline: staff VPN clients reach 4 to 9 internal addresses an hour.

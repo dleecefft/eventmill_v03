@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "scenario_id": "firewall_to_backup_server",
+  "sequence_start": "2026-12-18T01:42:07Z",
+  "records": [
+    {
+      "file": "01_firewall_admin_login.txt",
+      "evidence_window_end_offset_seconds": 165,
+      "available_offset_seconds": 165,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "02_internal_scan_from_vpn.txt",
+      "evidence_window_end_offset_seconds": 545,
+      "available_offset_seconds": 545,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "03_directory_replication.json",
+      "evidence_window_end_offset_seconds": 986,
+      "available_offset_seconds": 986,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "04_backup_server_credentials.json",
+      "evidence_window_end_offset_seconds": 2373,
+      "available_offset_seconds": 2373,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    }
+  ]
+}

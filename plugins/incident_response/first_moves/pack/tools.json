@@ -136,6 +136,35 @@
         "Add the address to the edge firewall deny list",
         "Expect the attacker to rotate addresses; this buys minutes, not safety"
       ]
+    },
+    "end_sessions": {
+      "label": "End open sessions, keep the password",
+      "scope": "account",
+      "keeps_credential": true,
+      "d3fend": ["Session Termination", "Authentication Cache Invalidation"],
+      "accepted_evidence": ["host_internal", "network_observed", "identity_confirmed"],
+      "accepted_verdicts": ["intrusion"],
+      "criteria": "The attacker holds an open session, token or VPN tunnel for this account",
+      "needs": "Someone with rights in the system that holds the sessions must be able to end them",
+      "stops": "The sessions open now. A stolen password or long-lived key still signs in again, and Kerberos tickets can last until they expire: reset the credential as well if it was exposed",
+      "disruption": "low",
+      "approver": "analyst",
+      "reversible": true,
+      "undo": "The user signs in again",
+      "time_to_effect": "minutes; some access tokens keep working until they expire",
+      "preserve_first": "Note the open sessions first: source address, start time and session ID",
+      "procedure": [
+        "Check none of the sessions is your own, or the only one an administrator has left",
+        "End every open session of the account: sign-ins, tokens, VPN tunnels and remote desktops",
+        "Look again after a few minutes: a new session means the attacker still has a working credential, so reset it",
+        "Record the time and what was ended in the case"
+      ],
+      "embedded_procedure": [
+        "Ask the SME to end every open session of this account, VPN tunnels included. Do not do it yourself",
+        "Agree what will reconnect by itself, and what an unexpected new session would look like",
+        "Do not wait for this: carry on with the other actions on this card",
+        "Record who you spoke to, the time and what was agreed in the case"
+      ]
     }
   }
 }

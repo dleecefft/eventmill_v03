@@ -9,6 +9,7 @@
     "conditional_access": {"name": "Entra Conditional Access named locations", "layer": "7", "soc_can_change": false, "automatable": true, "owner": "identity_team"},
     "edr": {"name": "Defender XDR device isolation", "soc_can_change": true, "automatable": true},
     "identity_admin": {"name": "Active Directory and Entra ID", "soc_can_change": false, "automatable": true, "owner": "identity_team"},
+    "cloud_sessions": {"name": "Entra ID session sign-out", "soc_can_change": true, "automatable": true, "owner": "identity_team"},
     "cloud_iam": {"name": "Cloud IAM", "soc_can_change": false, "automatable": true, "owner": "cloud_team"},
     "own_accounts": {"name": "The system's own accounts", "soc_can_change": false, "automatable": false},
     "site_runbook": {"name": "Service stop from the site runbook", "soc_can_change": false, "automatable": false}
@@ -29,7 +30,7 @@
         {"system_id": "peer_app_1", "via": "HTTPS 443, unauthenticated upload handler", "credentials_on_host": false},
         {"system_id": "peer_app_2", "via": "HTTPS 443, unauthenticated upload handler", "credentials_on_host": false}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
       "permitted_actions": ["edr_isolate_host", "take_down_application", "block_source_ip"],
       "owner": "portal_owner"
     },
@@ -44,7 +45,7 @@
       "crown_jewel": false,
       "peer_group": "app_tier",
       "talks_to": [],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
       "permitted_actions": ["edr_isolate_host"],
       "owner": "billing_owner"
     },
@@ -59,7 +60,7 @@
       "crown_jewel": false,
       "peer_group": "app_tier",
       "talks_to": [],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
       "permitted_actions": ["edr_isolate_host"],
       "owner": "provisioning_owner"
     },
@@ -74,8 +75,8 @@
       "crown_jewel": true,
       "peer_group": null,
       "talks_to": [],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
-      "permitted_actions": ["revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
+      "permitted_actions": ["end_sessions", "revoke_account"],
       "owner": "dba_team"
     },
     {
@@ -89,8 +90,8 @@
       "crown_jewel": true,
       "peer_group": null,
       "talks_to": [],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
-      "permitted_actions": ["revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
+      "permitted_actions": ["end_sessions", "revoke_account"],
       "do_not_disrupt": {"blocks": ["edr_isolate_host", "take_down_application"], "reason": "Nightly payment batch writes here; isolating it mid-batch loses settlements"},
       "owner": "dba_team"
     },
@@ -108,7 +109,7 @@
         {"system_id": "subscriber_db", "via": "Oracle 1521, connection string in web.config", "credentials_on_host": true, "credential": "dealer_app"},
         {"system_id": "domain_controllers", "via": "Domain joined", "credentials_on_host": false}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
       "permitted_actions": ["edr_isolate_host", "take_down_application", "block_source_ip"],
       "owner": "dealer_owner"
     },
@@ -125,7 +126,7 @@
       "talks_to": [
         {"system_id": "orders_db", "via": "PostgreSQL 5432 with credentials in wp-config.php", "credentials_on_host": true, "credential": "shop_app"}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
       "permitted_actions": ["edr_isolate_host", "take_down_application", "block_source_ip"],
       "owner": "commerce_owner"
     },
@@ -142,8 +143,8 @@
       "talks_to": [
         {"system_id": "aws_prod", "via": "Instance role", "credentials_on_host": true, "credential": "assist-api-role"}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
-      "permitted_actions": ["edr_isolate_host", "take_down_application", "block_source_ip", "revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
+      "permitted_actions": ["edr_isolate_host", "take_down_application", "block_source_ip", "end_sessions", "revoke_account"],
       "owner": "commerce_owner"
     },
     {
@@ -159,8 +160,8 @@
       "talks_to": [
         {"system_id": "aws_prod", "via": "Access key in ~/.aws/credentials", "credentials_on_host": true, "credential": "notebook-pipeline"}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
-      "permitted_actions": ["edr_isolate_host", "block_source_ip", "revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
+      "permitted_actions": ["edr_isolate_host", "block_source_ip", "end_sessions", "revoke_account"],
       "owner": "cloud_team"
     },
     {
@@ -178,8 +179,8 @@
         {"system_id": "m365_tenant", "via": "Stored OAuth token", "credentials_on_host": true, "credential": "n8n-m365-connector"},
         {"system_id": "orders_db", "via": "Stored credential", "credentials_on_host": true, "credential": "n8n_orders"}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
-      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
+      "permitted_actions": ["edr_isolate_host", "end_sessions", "revoke_account"],
       "owner": "cloud_team"
     },
     {
@@ -196,8 +197,8 @@
         {"system_id": "subscriber_db", "via": "Oracle 1521 with credentials in job config", "credentials_on_host": true, "credential": "etl_subs"},
         {"system_id": "orders_db", "via": "PostgreSQL 5432 with credentials in job config", "credentials_on_host": true, "credential": "etl_orders"}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
-      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
+      "permitted_actions": ["edr_isolate_host", "end_sessions", "revoke_account"],
       "owner": "dba_team"
     },
     {
@@ -211,8 +212,8 @@
       "crown_jewel": true,
       "peer_group": null,
       "talks_to": [],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
-      "permitted_actions": ["revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "site_runbook"},
+      "permitted_actions": ["end_sessions", "revoke_account"],
       "owner": "dba_team"
     },
     {
@@ -229,8 +230,8 @@
         {"system_id": "orders_db", "via": "PostgreSQL 5432, ~/.pgpass on host", "credentials_on_host": true, "credential": "bastion_ro"},
         {"system_id": "integration_server", "via": "SSH 22", "credentials_on_host": false}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
-      "permitted_actions": ["edr_isolate_host", "block_source_ip", "revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
+      "permitted_actions": ["edr_isolate_host", "block_source_ip", "end_sessions", "revoke_account"],
       "owner": "cloud_team"
     },
     {
@@ -246,8 +247,8 @@
       "talks_to": [
         {"system_id": "domain_controllers", "via": "LDAP with a stored service account", "credentials_on_host": true, "credential": "svc-ldapsync"}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "none", "take_down_application": "none"},
-      "permitted_actions": ["block_source_ip", "revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "none", "take_down_application": "none"},
+      "permitted_actions": ["block_source_ip", "end_sessions", "revoke_account"],
       "do_not_disrupt": {"blocks": ["edr_isolate_host", "take_down_application"], "reason": "Carries all internet and VPN traffic; taking it down cuts the whole company off"},
       "owner": "network_team"
     },
@@ -262,8 +263,8 @@
       "crown_jewel": true,
       "peer_group": "domain_controllers",
       "talks_to": [],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "identity_admin", "edr_isolate_host": "edr", "take_down_application": "none"},
-      "permitted_actions": ["revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "identity_admin", "revoke_account": "identity_admin", "edr_isolate_host": "edr", "take_down_application": "none"},
+      "permitted_actions": ["end_sessions", "revoke_account"],
       "owner": "identity_team"
     },
     {
@@ -280,8 +281,8 @@
         {"system_id": "hypervisors", "via": "vCenter credential in the backup database", "credentials_on_host": true, "credential": "svc-vcenter"},
         {"system_id": "domain_controllers", "via": "Domain credential in the backup database", "credentials_on_host": true, "credential": "svc-veeam"}
       ],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
-      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
+      "permitted_actions": ["edr_isolate_host", "end_sessions", "revoke_account"],
       "owner": "platform_team"
     },
     {
@@ -295,8 +296,8 @@
       "crown_jewel": true,
       "peer_group": "hypervisors",
       "talks_to": [],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "none", "take_down_application": "none"},
-      "permitted_actions": ["revoke_account"],
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "none", "take_down_application": "none"},
+      "permitted_actions": ["end_sessions", "revoke_account"],
       "do_not_disrupt": {"blocks": ["edr_isolate_host", "take_down_application"], "reason": "Every internal server runs on these two hosts"},
       "owner": "platform_team"
     },
@@ -311,8 +312,8 @@
       "crown_jewel": true,
       "peer_group": null,
       "talks_to": [],
-      "disruption": {"block_source_ip": "conditional_access", "revoke_account": "identity_admin", "edr_isolate_host": "none", "take_down_application": "none"},
-      "permitted_actions": ["revoke_account"],
+      "disruption": {"block_source_ip": "conditional_access", "end_sessions": "cloud_sessions", "revoke_account": "identity_admin", "edr_isolate_host": "none", "take_down_application": "none"},
+      "permitted_actions": ["end_sessions", "revoke_account"],
       "owner": "identity_team"
     },
     {
@@ -328,8 +329,8 @@
       "talks_to": [
         {"system_id": "m365_tenant", "via": "Application permissions granted to the provider", "credentials_on_host": true, "credential": "mspbackup-connector"}
       ],
-      "disruption": {"block_source_ip": "none", "revoke_account": "identity_admin", "edr_isolate_host": "none", "take_down_application": "none"},
-      "permitted_actions": ["revoke_account"],
+      "disruption": {"block_source_ip": "none", "end_sessions": "cloud_sessions", "revoke_account": "identity_admin", "edr_isolate_host": "none", "take_down_application": "none"},
+      "permitted_actions": ["end_sessions", "revoke_account"],
       "owner": "identity_team"
     },
     {
@@ -346,8 +347,8 @@
         {"system_id": "bastion", "via": "SSH key in Secrets Manager", "credentials_on_host": true, "credential": "prod/bastion/ssh-key"},
         {"system_id": "orders_db", "via": "Database credential in Secrets Manager", "credentials_on_host": true, "credential": "prod/orders/db"}
       ],
-      "disruption": {"block_source_ip": "none", "revoke_account": "cloud_iam", "edr_isolate_host": "none", "take_down_application": "none"},
-      "permitted_actions": ["revoke_account"],
+      "disruption": {"block_source_ip": "none", "end_sessions": "cloud_iam", "revoke_account": "cloud_iam", "edr_isolate_host": "none", "take_down_application": "none"},
+      "permitted_actions": ["end_sessions", "revoke_account"],
       "owner": "cloud_team"
     },
     {
@@ -364,8 +365,8 @@
         {"system_id": "aws_prod", "via": "Deploy role", "credentials_on_host": true, "credential": "ci-deploy"},
         {"system_id": "online_store", "via": "SSH deploy key", "credentials_on_host": true, "credential": "shop-deploy-key"}
       ],
-      "disruption": {"block_source_ip": "none", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
-      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "disruption": {"block_source_ip": "none", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "edr", "take_down_application": "none"},
+      "permitted_actions": ["edr_isolate_host", "end_sessions", "revoke_account"],
       "owner": "cloud_team"
     },
     {
@@ -382,8 +383,8 @@
         {"system_id": "ci_cd", "via": "Git push token", "credentials_on_host": true},
         {"system_id": "aws_prod", "via": "Personal access key", "credentials_on_host": true}
       ],
-      "disruption": {"block_source_ip": "none", "revoke_account": "identity_admin", "edr_isolate_host": "edr", "take_down_application": "none"},
-      "permitted_actions": ["edr_isolate_host", "revoke_account"],
+      "disruption": {"block_source_ip": "none", "end_sessions": "identity_admin", "revoke_account": "identity_admin", "edr_isolate_host": "edr", "take_down_application": "none"},
+      "permitted_actions": ["edr_isolate_host", "end_sessions", "revoke_account"],
       "owner": "platform_team"
     },
     {
@@ -397,15 +398,15 @@
       "crown_jewel": true,
       "peer_group": null,
       "talks_to": [],
-      "disruption": {"block_source_ip": "edge_policy", "revoke_account": "own_accounts", "edr_isolate_host": "none", "take_down_application": "none"},
+      "disruption": {"block_source_ip": "edge_policy", "end_sessions": "own_accounts", "revoke_account": "own_accounts", "edr_isolate_host": "none", "take_down_application": "none"},
       "permitted_actions": ["block_source_ip"],
       "do_not_disrupt": {"blocks": ["edr_isolate_host", "take_down_application"], "reason": "Keeps the data centre cool; losing it overheats every system within the hour. Facilities must take manual control first"},
       "owner": "facilities_team"
     }
   ],
   "protected": [
-    {"kind": "account", "match": "svc-backup", "blocks": ["revoke_account"], "reason": "Backup service account; revoking it stops every backup job", "contact": "dba_team"},
-    {"kind": "account", "match": "breakglass-*", "blocks": ["revoke_account"], "reason": "Emergency admin accounts; the last way into the tenant if admins are locked out", "contact": "incident_lead"},
+    {"kind": "account", "match": "svc-backup", "blocks": ["revoke_account", "end_sessions"], "reason": "Backup service account; revoking it stops every backup job", "contact": "dba_team"},
+    {"kind": "account", "match": "breakglass-*", "blocks": ["revoke_account", "end_sessions"], "reason": "Emergency admin accounts; the last way into the tenant if admins are locked out", "contact": "incident_lead"},
     {"kind": "host", "match": "dc-*", "blocks": ["*"], "reason": "Domain controllers: containment is the incident lead's call", "contact": "incident_lead"}
   ]
 }

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "scenario_id": "cloud_app_to_tenant",
+  "sequence_start": "2026-12-16T03:09:58Z",
+  "records": [
+    {
+      "file": "01_app_signin_new_address.json",
+      "evidence_window_end_offset_seconds": 0,
+      "available_offset_seconds": 0,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "02_directory_listed.json",
+      "evidence_window_end_offset_seconds": 93,
+      "available_offset_seconds": 93,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "03_app_administrator_role.json",
+      "evidence_window_end_offset_seconds": 883,
+      "available_offset_seconds": 883,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "04_secret_added_to_other_app.json",
+      "evidence_window_end_offset_seconds": 1278,
+      "available_offset_seconds": 1278,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "05_mailbox_reads.json",
+      "evidence_window_end_offset_seconds": 2182,
+      "available_offset_seconds": 2182,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    }
+  ]
+}

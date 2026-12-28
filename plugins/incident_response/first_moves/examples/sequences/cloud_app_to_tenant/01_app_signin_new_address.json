@@ -1,0 +1,18 @@
+{
+  "AlertName": "Application sign-in from an unfamiliar address",
+  "Severity": "Low",
+  "Product": "Microsoft Defender XDR",
+  "Tenant": "ispdemo-tenant",
+  "TimeGenerated": "2026-12-16T03:09:58Z",
+  "Application": "mspbackup-connector",
+  "Timeline": [
+    {
+      "Time": "2026-12-16T03:09:58Z",
+      "Table": "AADServicePrincipalSignInLogs",
+      "IPAddress": "203.0.113.128",
+      "UserAgent": "python-requests/2.32.3",
+      "ResultType": "0"
+    }
+  ],
+  "Note": "All earlier sign-ins came from the provider's own addresses."
+}
