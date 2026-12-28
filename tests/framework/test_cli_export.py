@@ -47,6 +47,10 @@ def _register(shell: EventMillShell, path: Path, source_tool: str | None, artifa
     return art.artifact_id
 
 
+def _folder(shell: EventMillShell) -> str:
+    return f"test_{shell.session_manager.get_current_session().session_id}"
+
+
 def _exports(storage_base: Path) -> list[str]:
     root = storage_base / f"{PREFIX}-common" / "exports"
     if not root.exists():
@@ -68,8 +72,8 @@ class TestExportAll:
         out = capsys.readouterr().out
 
         assert _exports(storage_base) == [
-            "attack_path_visualizer/graph.mmd",
-            "threat_intel_ingester/iocs.json",
+            f"{_folder(shell)}/graph.mmd",
+            f"{_folder(shell)}/iocs.json",
         ]
         assert "Exported 2/2" in out
         assert "1 loaded input(s) skipped" in out
@@ -77,7 +81,7 @@ class TestExportAll:
     def test_subfolder(self, shell, tmp_path, storage_base):
         _register(shell, tmp_path / "graph.mmd", source_tool="attack_path_visualizer")
         shell.do_export("--all incident-42")
-        assert _exports(storage_base) == ["attack_path_visualizer/incident-42/graph.mmd"]
+        assert _exports(storage_base) == [f"{_folder(shell)}/incident-42/graph.mmd"]
 
     def test_nothing_to_export(self, shell, tmp_path, capsys):
         _register(shell, tmp_path / "input.log", source_tool=None, artifact_type="log_stream")
@@ -94,13 +98,53 @@ class TestExportAll:
         out = capsys.readouterr().out
         assert "missing on disk" in out
         assert "Exported 1/2" in out
-        assert _exports(storage_base) == ["attack_path_visualizer/kept.txt"]
+        assert _exports(storage_base) == [f"{_folder(shell)}/kept.txt"]
 
     def test_single_export_still_works(self, shell, tmp_path, storage_base, capsys):
         aid = _register(shell, tmp_path / "graph.mmd", source_tool="attack_path_visualizer")
         shell.do_export(aid)
         assert "Uploaded" in capsys.readouterr().out
         assert _exports(storage_base) == ["attack_path_visualizer/graph.mmd"]
+
+
+class TestSharedInstance:
+    def test_same_name_and_file_do_not_collide(self, shell, tmp_path, storage_base):
+        folders = []
+        for user in ("a", "b"):
+            shell.session_manager.new_session("Web app: DB test!")
+            shell.session_manager.set_pillar(Pillar.INCIDENT_RESPONSE)
+            (tmp_path / user).mkdir()
+            _register(shell, tmp_path / user / "card.json", source_tool="first_moves")
+            shell.do_export("all")
+            folders.append(shell._session_folder())
+        assert folders[0] != folders[1]
+        assert all(f.startswith("web-app-db-test_sess_") for f in folders)
+        assert _exports(storage_base) == sorted(f"{f}/card.json" for f in folders)
+
+    @pytest.mark.parametrize("name", ["", "   ", "???"])
+    def test_a_session_without_a_usable_name_uses_its_id(self, shell, name):
+        session = shell.session_manager.new_session(name)
+        assert shell._session_folder() == session.session_id
+
+    def test_two_files_with_one_name_both_survive(self, shell, tmp_path, storage_base):
+        for sub in ("x", "y"):
+            (tmp_path / sub).mkdir()
+            last = _register(shell, tmp_path / sub / "out.json", source_tool=sub)
+        shell.do_export("--all")
+        assert _exports(storage_base) == sorted(
+            [f"{_folder(shell)}/out.json", f"{_folder(shell)}/{last}_out.json"]
+        )
+
+    def test_a_card_is_saved_in_the_sessions_own_folder(self, shell, storage_base):
+        shell.session_manager.set_pillar(Pillar.INCIDENT_RESPONSE)
+        shell.llm_client = None
+        shell.do_alert("--no-llm php-fpm spawned sh on portal-web-01")
+        (card,) = shell.session_manager.list_artifacts()
+        session_id = shell.session_manager.get_current_session().session_id
+        assert Path(card.file_path).parent.name == session_id
+        shell.do_export("--all")
+        (sent,) = _exports(storage_base)
+        assert sent.startswith(f"{_folder(shell)}/first_moves_")
 
 
 class TestAutoExport:

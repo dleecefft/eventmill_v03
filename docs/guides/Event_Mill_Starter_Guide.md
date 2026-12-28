@@ -290,7 +290,7 @@ While a path may only be a projection or a hypothesis it is how modern cyber att
 | 12 | `run attack_path_detection_designer --action digest --artifact_ids <graph_artifact_id>,<seed_artifact_id> --flow_map_path plugins/threat_modeling/adversary_path_projector/examples/application_b_flow_map.json` | Free, no LLM. Three readable lines per path step. Confirm the pair is verified and the steps are component_bound before spending anything on drafting. |
 | 13 | `use anthropic for attack_path_detection_designer` | Choose which provider drafts the detections — a separate choice from the projection provider. |
 | 14 | `run attack_path_detection_designer --action generate_detections --artifact_ids <graph_artifact_id>,<seed_artifact_id> --flow_map_path plugins/threat_modeling/adversary_path_projector/examples/application_b_flow_map.json` | Heavy-tier LLM. Drafts one detection per path step and saves the result as attack_path_detection_designer_<stamp>.json. |
-| 15 | `export --all ss-appb` | Copy every tool output in the session to the common bucket before closing. Only the visualizer's output is exported automatically. |
+| 15 | `export --all ss-appb` | Copy every tool output in the session to the common bucket before closing, in a folder named after the session. Only the visualizer's output is exported automatically. |
 
 Note: A projection run takes roughly 40–80 seconds, and an invocation is capped at 600 seconds, so --runs 3 is comfortable and --runs 6 is not. To build a bigger group, run --runs 3 again with the same --run_group. Three runs per provider is the minimum at which recurrence is counted.
 

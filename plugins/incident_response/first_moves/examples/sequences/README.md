@@ -155,6 +155,8 @@ been seen with a model. Whether a card is right is your call.
   No branch line means it started again without the history.
 - **Carry unfinished work forward.** A new `alert` card does not know a reset is still
   waiting. Put it under NOT DONE until it is done.
+- When you finish, run `export --all`. Every card goes to one folder named after your
+  session, and it prints how to download them.
 - Afterwards, look at what you kept typing into notes. That is information the alerts
   did not carry, and a good list of what to automate first.
 

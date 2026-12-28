@@ -1083,8 +1083,10 @@ class EventMillShell(cmd.Cmd):
     def do_export(self, arg: str) -> None:
         """Export session artifacts to the common storage bucket.
 
-        Writes to common/exports/<source_tool>/ by default — mirroring the
-        common/generated/ convention used by threat_report_analyzer.  On Cloud
+        One artifact goes to common/exports/<source_tool>/, mirroring the
+        common/generated/ convention used by threat_report_analyzer. --all puts
+        everything from this session in one folder named after the session, so
+        people sharing an instance never overwrite each other.  On Cloud
         Run this is the durable copy: the container's workspace/artifacts is
         ephemeral and disappears when the instance is recycled.
 
@@ -1094,17 +1096,22 @@ class EventMillShell(cmd.Cmd):
         artifact_id — ID from the 'artifacts' command (e.g. art_04d30b48)
         --all       — Export every tool-produced artifact in the session
                       (inputs you loaded from a bucket are skipped; they are
-                      already there).
-        subfolder   — Optional path appended inside exports/<source_tool>/.
+                      already there). 'export all' works too.
+        subfolder   — Optional path appended inside that folder.
                       Useful for tagging by incident (e.g. incident-2025-04).
 
         Destination layout:
           common/exports/<source_tool>/<filename>
           common/exports/<source_tool>/<subfolder>/<filename>   (with subfolder)
+          common/exports/<session>/[<subfolder>/]<filename>     (with --all)
+
+        <session> is the name you gave 'new' plus the session ID, for example
+        web-app-to-database-test_sess_3f9a1c2b4d5e.
 
         Examples:
           export art_04d30b48
           export art_04d30b48 incident-2025-04
+          export --all
           export --all crowdstrike-2026
 
         On Cloud Run, attack_path_visualizer outputs are exported automatically
@@ -1122,7 +1129,7 @@ class EventMillShell(cmd.Cmd):
             print("  Usage: export <artifact_id> [subfolder]  |  export --all [subfolder]")
             return
 
-        if parts[0] == "--all":
+        if parts[0] in ("--all", "all"):
             subfolder = parts[1] if len(parts) > 1 else None
             self._export_all(subfolder)
             return
@@ -1148,20 +1155,54 @@ class EventMillShell(cmd.Cmd):
                 print(f"  ({skipped_inputs} loaded input(s) skipped — already in a bucket.)")
             return
 
-        print(f"  Exporting {len(produced)} tool-produced artifact(s)"
-              + (f" to subfolder '{subfolder}'" if subfolder else "") + " ...")
+        folder = f"exports/{self._session_folder()}"
+        if subfolder:
+            folder = f"{folder}/{subfolder}"
+        print(f"  Exporting {len(produced)} tool-produced artifact(s) to {folder}/ ...")
         ok = 0
+        uri = None
+        sent: dict[str, str] = {}
         for a in produced:
             print(f"  {a.artifact_id} ({a.artifact_type}, {a.source_tool})")
-            if self._export_artifact(a, subfolder, indent="    "):
+            # Two different files with one name: the later keeps its artifact ID.
+            name = Path(a.file_path).name
+            if sent.setdefault(name, str(a.file_path)) != str(a.file_path):
+                name = f"{a.artifact_id}_{name}"
+            done = self._export_artifact(
+                a, None, indent="    ", folder=folder, filename=name
+            )
+            if done:
                 ok += 1
+                uri = done
         print(f"  Exported {ok}/{len(produced)}."
               + (f" {skipped_inputs} loaded input(s) skipped." if skipped_inputs else ""))
+        if uri:
+            where = uri.rsplit("/", 1)[0]
+            print(f"  Session folder: {where}/")
+            if where.startswith("gs://"):
+                print(f'  Download it all: gcloud storage cp -r "{where}" .')
+
+    def _session_folder(self) -> str:
+        """A folder name for this session: what the user called it, plus its ID.
+
+        The ID keeps two people who chose the same name apart.
+        """
+        session = self.session_manager.get_current_session()
+        name = re.sub(r"[^a-z0-9]+", "-", (session.description or "").lower())
+        name = name[:60].strip("-")
+        return f"{name}_{session.session_id}" if name else session.session_id
 
     def _export_artifact(
-        self, artifact: Any, subfolder: str | None, indent: str = "  "
+        self,
+        artifact: Any,
+        subfolder: str | None,
+        indent: str = "  ",
+        folder: str | None = None,
+        filename: str | None = None,
     ) -> str | None:
         """Upload one artifact to common/exports/<source_tool>[/<subfolder>]/.
+
+        folder and filename replace that destination when given.
 
         Returns the destination URI, or None if the export did not happen.
         """
@@ -1171,7 +1212,7 @@ class EventMillShell(cmd.Cmd):
             return None
 
         source_tool = getattr(artifact, "source_tool", None) or "unknown"
-        dest_folder = f"exports/{source_tool}"
+        dest_folder = folder or f"exports/{source_tool}"
         if subfolder:
             dest_folder = f"{dest_folder}/{subfolder}"
 
@@ -1179,7 +1220,7 @@ class EventMillShell(cmd.Cmd):
         # since target="common" it won't be used for routing, but must be valid.
         session = self.session_manager.get_current_session()
         pillar = session.active_pillar or "log_analysis"
-        filename = local_path.name
+        filename = filename or local_path.name
         common_bucket = self.storage_resolver.config.common_bucket()
         print(f"{indent}Destination: {common_bucket}/{dest_folder}/{filename}")
         try:
@@ -4314,6 +4355,11 @@ class EventMillShell(cmd.Cmd):
         """
         workspace = Path(os.environ.get("EVENTMILL_WORKSPACE", "./workspace"))
         output_dir = workspace / "artifacts"
+        # Per session: the name below is only unique to the second, and several
+        # people can share one instance.
+        session = self.session_manager.get_current_session()
+        if session:
+            output_dir = output_dir / session.session_id
         output_dir.mkdir(parents=True, exist_ok=True)
 
         artifact_type = artifacts_produced[0] if artifacts_produced else "json_events"
