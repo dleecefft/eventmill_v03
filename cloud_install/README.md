@@ -612,7 +612,8 @@ export --all [subfolder]          # every tool-produced artifact in the session
 `export --all` uses one folder per session instead,
 `exports/<session name>_<session id>/[<subfolder>/]<filename>`, so people sharing an
 instance do not overwrite each other. The name is the one given to `new`. It prints the
-folder and the command to download it.
+folder and the command to download it. If `testlog` was on, that session's part of the test
+log is included, with pasted alerts in full.
 
 On Cloud Run (detected via `K_SERVICE`) outputs of `attack_path_visualizer`,
 `logging_standard_profiler` and `log_compliance_auditor` are exported

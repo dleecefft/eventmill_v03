@@ -78,6 +78,7 @@ class _Turn:
     inputs: list[dict[str, str]] = field(default_factory=list)
     calls: list[dict[str, Any]] = field(default_factory=list)
     tool: str | None = None
+    session_id: str | None = None
 
 
 class TurnLog:
@@ -110,7 +111,9 @@ class TurnLog:
     def request_id(self) -> str | None:
         return self._turn.request_id if self._turn else None
 
-    def begin(self, command: str, pillar: str | None) -> str | None:
+    def begin(
+        self, command: str, pillar: str | None, session_id: str | None = None
+    ) -> str | None:
         if not self.enabled:
             return None
         with self._lock:
@@ -120,6 +123,7 @@ class TurnLog:
                 pillar=pillar,
                 started=time.monotonic(),
                 timestamp=_now(),
+                session_id=session_id,
             )
             return self._turn.request_id
 
@@ -158,6 +162,7 @@ class TurnLog:
                 "kind": "call",
                 "timestamp": _now(),
                 "request_id": turn.request_id if turn else new_request_id(),
+                "session_id": turn.session_id if turn else None,
                 "call_seq": (len(turn.calls) + 1) if turn else 1,
                 "pillar": turn.pillar if turn else None,
                 "tool": turn.tool if turn else None,
@@ -190,6 +195,7 @@ class TurnLog:
                 "kind": "turn",
                 "timestamp": turn.timestamp,
                 "request_id": turn.request_id,
+                "session_id": turn.session_id,
                 "pillar": turn.pillar,
                 "command": turn.command,
                 "tool": turn.tool,
@@ -204,6 +210,26 @@ class TurnLog:
             },
         )
         return summary
+
+    def session_lines(self, session_id: str) -> dict[str, list[str]]:
+        """This session's lines from each file; files with none are left out.
+
+        People sharing an instance share the files, so an export for one
+        person must not carry another's pasted alerts.
+        """
+        found: dict[str, list[str]] = {}
+        for path in self.paths():
+            if not path.is_file():
+                continue
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if row.get("session_id") == session_id:
+                        found.setdefault(path.name, []).append(line)
+        return found
 
     # --- internals ---------------------------------------------------------
 
@@ -220,6 +246,7 @@ class TurnLog:
             "kind": "turn",
             "timestamp": _now(),
             "request_id": turn.request_id,
+            "session_id": turn.session_id,
             "pillar": turn.pillar,
             "tool": turn.tool,
             "command": turn.command.split()[0] if turn.command.strip() else "",

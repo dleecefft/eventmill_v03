@@ -9,6 +9,7 @@ import pytest
 
 from framework.cli.shell import EventMillShell
 from framework.cloud.resolver import StorageResolverConfig, create_local_resolver
+from framework.logging.turn_log import TURN_LOG
 from framework.session.models import Pillar
 
 PREFIX = "testmill"
@@ -145,6 +146,60 @@ class TestSharedInstance:
         shell.do_export("--all")
         (sent,) = _exports(storage_base)
         assert sent.startswith(f"{_folder(shell)}/first_moves_")
+
+
+class TestSessionTestLog:
+    @pytest.fixture(autouse=True)
+    def _log(self, tmp_path):
+        TURN_LOG.enable(tmp_path / "testlog")
+        yield
+        TURN_LOG.disable()
+
+    def _turn(self, shell, text):
+        """One analyst turn through the shell's own turn bracketing."""
+        line = f"alert --no-llm {text}"
+        shell._turn_begin(line)
+        shell.do_alert(line.split(" ", 1)[1])
+        TURN_LOG.record_call(model="m", cost_usd=0.01, ok=True)
+        shell._turn_finish()
+
+    def _sent(self, storage_base, folder, name):
+        path = storage_base / f"{PREFIX}-common" / "exports" / folder / name
+        return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+
+    def test_only_this_sessions_lines_are_sent(self, shell, storage_base, capsys):
+        shell.session_manager.set_pillar(Pillar.INCIDENT_RESPONSE)
+        self._turn(shell, "sh on portal-web-01 other-analyst")
+        shell.session_manager.new_session("mine")
+        shell.session_manager.set_pillar(Pillar.INCIDENT_RESPONSE)
+        self._turn(shell, "sh on portal-web-01 my-alert")
+        TURN_LOG.disable()
+        shell.do_export("--all")
+
+        folder = shell._session_folder()
+        (turn,) = self._sent(storage_base, folder, "testlog-turns.jsonl")
+        assert "my-alert" in turn["command"]
+        assert "other-analyst" not in json.dumps(turn)
+        costs = self._sent(storage_base, folder, "testlog-costs.jsonl")
+        assert [c["kind"] for c in costs] == ["call", "turn"]
+        assert {c["request_id"] for c in costs} == {turn["request_id"]}
+        assert "Session folder" in capsys.readouterr().out
+
+    def test_the_log_is_sent_when_there_is_nothing_else(self, shell, storage_base):
+        shell._turn_begin("ask something")
+        TURN_LOG.record_call(model="m", cost_usd=0.01, ok=True)
+        shell._turn_finish()
+        shell.do_export("--all")
+        assert _exports(storage_base) == [
+            f"{_folder(shell)}/testlog-costs.jsonl",
+            f"{_folder(shell)}/testlog-turns.jsonl",
+        ]
+
+    def test_lines_without_a_session_are_not_sent(self, shell, storage_base, capsys):
+        TURN_LOG.record_call(model="m", cost_usd=0.01, ok=True)
+        shell.do_export("--all")
+        assert "nothing logged for this session" in capsys.readouterr().out
+        assert _exports(storage_base) == []
 
 
 class TestAutoExport:

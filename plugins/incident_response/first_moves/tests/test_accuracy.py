@@ -568,6 +568,117 @@ class TestNoModel:
         assert "reset" in data["card"]["fastest_check"]["if_positive"].lower()
 
 
+class TestAccountEvidenceAcrossCards:
+    """Found in the live cloud_app_to_tenant run of 2026-12-28."""
+
+    APP = "mspbackup-connector"
+    JUNK = "ss_754d/first_moves.json\neventmill (incident_response) > result --from identity"
+
+    def _event(self, name):
+        return example(f"sequences/cloud_app_to_tenant/{name}")
+
+    def _admin_card(self, pack):
+        out, _ = check(
+            pack,
+            self._event("01_app_signin_new_address.json"),
+            revoke(self.APP),
+            check_result=self._event("03_app_administrator_role.json"),
+            check_result_from="identity",
+        )
+        assert pairs(out) == [("revoke_account", self.APP)]
+        assert "carried_over" not in out["containment"][0]
+        return out
+
+    def _next(self, pack, *items, result=JUNK, source="identity", **kw):
+        return check(
+            pack,
+            self._event("01_app_signin_new_address.json"),
+            *items,
+            check_result=result,
+            check_result_from=source,
+            **kw,
+        )
+
+    @pytest.mark.parametrize("source", ["identity", None])
+    def test_a_bad_paste_keeps_what_was_justified(self, pack, source):
+        prior = self._admin_card(pack)
+        out, notes = self._next(pack, revoke(self.APP), source=source, prior_card=prior)
+        assert pairs(out) == [("revoke_account", self.APP)]
+        assert out["decision"]["value"] == "contain_now"
+        assert "Carried over from the last card" in cardlib.render_card(out, notes, pack)
+        again, _ = self._next(pack, revoke(self.APP), prior_card=out)
+        assert pairs(again) == [("revoke_account", self.APP)]
+
+    def test_nothing_is_carried_that_was_only_held(self, pack):
+        held, _ = check(
+            pack, self._event("01_app_signin_new_address.json"), revoke(self.APP)
+        )
+        assert withheld(held) == [("revoke_account", self.APP)]
+        out, _ = self._next(pack, revoke(self.APP), prior_card=held)
+        assert pairs(out) == []
+
+    def test_another_account_is_not_carried(self, pack):
+        prior = self._admin_card(pack)
+        out, _ = self._next(pack, revoke("n8n-m365-connector"), prior_card=prior)
+        assert pairs(out) == []
+
+    def test_lower_confidence_still_holds_it(self, pack):
+        out, _ = self._next(
+            pack,
+            revoke(self.APP),
+            prior_card=self._admin_card(pack),
+            card={"assessment": assessment(confidence="lower")},
+        )
+        assert pairs(out) == []
+        assert "high-confidence" in out["withheld"][0]["needs"]
+
+    def test_protection_still_wins(self, pack):
+        prior = self._admin_card(pack)
+        pack["systems"]["protected"].append(
+            {"kind": "account", "match": self.APP, "blocks": ["*"], "reason": "no"}
+        )
+        out, _ = self._next(pack, revoke(self.APP), prior_card=prior)
+        assert pairs(out) == []
+        assert out["blocked_by_pack"][0]["target"] == self.APP
+
+    def test_a_host_is_never_carried(self, pack):
+        prior = {"containment": [isolate("portal-web-01")]}
+        waf = example("waf_command_strings_alert.txt")
+        out, _ = check(pack, waf, isolate("portal-web-01"), prior_card=prior)
+        assert ("edr_isolate_host", "portal_web") not in pairs(out)
+
+    def test_an_account_seen_only_in_an_earlier_result_is_kept(self, pack):
+        user = "j.doe@corp.example"
+        signin = json.dumps(
+            {"Table": "SigninLogs", "UserPrincipalName": user, "ResultType": "0"}
+        )
+        prior, _ = self._next(pack, revoke(user), result=signin)
+        assert pairs(prior) == [("revoke_account", user)]
+        out, _ = self._next(pack, revoke(user), prior_card=prior)
+        assert pairs(out) == [("revoke_account", user)]
+
+    def test_the_model_cannot_claim_it_was_carried(self, pack):
+        out, _ = self._next(pack, dict(revoke(self.APP), carried_over=True))
+        assert pairs(out) == []
+        assert not out["withheld"][0].get("carried_over")
+
+    def test_the_reason_names_the_account_not_the_evidence_type(self, pack):
+        out, notes = check(
+            pack, self._event("05_mailbox_reads.json"), revoke(self.APP)
+        )
+        (held,) = out["withheld"]
+        assert "does not show it signing in" in held["needs"]
+        assert self.APP in held["needs"]
+        assert "rests on" not in held["needs"]
+        assert "advice still stands" in cardlib.render_card(out, notes, pack)
+
+    def test_the_wrong_evidence_type_is_still_named(self, pack):
+        out, _ = check(
+            pack, self._event("01_app_signin_new_address.json"), revoke(self.APP)
+        )
+        assert "rests on externally-influenced evidence" in out["withheld"][0]["needs"]
+
+
 class TestReplay:
     """Recorded Helium replies through the new checks."""
 
@@ -865,10 +976,41 @@ class TestDisruptionOptions:
         data = replay(tool, "07_service_principal_admin.json")
         assert data["card"]["unavailable"][0]["action_id"] == "block_source_ip"
         assert "NOT POSSIBLE, block source address" in data["visualization"]
-        assert (
-            "Instead: End open sessions, keep the password or Reset credential, keep "
-            "the account"
-        ) in data["visualization"]
+        assert "Instead: Reset credential, keep the account" in data["visualization"]
+
+    @pytest.mark.parametrize("app", ["mspbackup-connector", "n8n-m365-connector"])
+    def test_an_application_is_disabled_not_signed_out(self, pack, app):
+        alert = json.dumps(
+            {
+                "Product": "Microsoft Defender XDR",
+                "Tenant": "ispdemo-tenant",
+                "Table": "AADServicePrincipalSignInLogs",
+                "ServicePrincipalName": app,
+                "ResultType": "0",
+            }
+        )
+        end = {"action_id": "end_sessions", "target": app, "why": "cut it off"}
+        out, notes = check(pack, alert, end, revoke(app))
+        assert pairs(out) == [("revoke_account", app)]
+        text = cardlib.render_card(out, notes, pack)
+        assert f"DO NOT end open sessions, keep the password: {app}" in text
+        assert "ask for the app to be disabled in Entra ID" in text
+        assert "ask the SME to disable the app in the tenant first" in text
+
+    def test_a_user_in_the_tenant_can_still_be_signed_out(self, pack):
+        alert = json.dumps(
+            {
+                "Tenant": "ispdemo-tenant",
+                "Table": "SigninLogs",
+                "UserPrincipalName": "m.okafor@corp.example",
+                "ResultType": "0",
+            }
+        )
+        user = "m.okafor@corp.example"
+        end = {"action_id": "end_sessions", "target": user, "why": "open session"}
+        out, notes = check(pack, alert, end)
+        assert pairs(out) == [("end_sessions", user)]
+        assert "to be disabled" not in cardlib.render_card(out, notes, pack)
 
     def test_an_unknown_system_gets_the_caveat(self, pack):
         alert = "Source: F5 WAF\nhost=hr-intranet-03 src_ip=198.51.100.23 attack"
@@ -886,7 +1028,10 @@ class TestDisruptionOptions:
         alert = "Source: Entra ID\ntenant ispdemo-tenant src_ip=198.51.100.23"
         out, notes = check(pack, alert, block("198.51.100.23"))
         text = cardlib.render_card(out, notes, pack)
-        assert "Conditional Access named locations (layer 7), ask Identity" in text
+        assert (
+            "Conditional Access named locations (not third-party or multi-tenant apps) "
+            "(layer 7), ask Identity"
+        ) in text
 
     def test_only_a_reversible_low_disruption_action_is_a_candidate(self, pack):
         found = {
@@ -898,7 +1043,6 @@ class TestDisruptionOptions:
         assert ("edge_firewall", "block_source_ip") in found
         assert {s for s, aid in found if aid == "end_sessions"} == {
             "m365_tenant",
-            "msp_backup_app",
         }
         assert {aid for _, aid in found} == {"block_source_ip", "end_sessions"}
         assert "aws_prod" not in {s for s, _ in found}

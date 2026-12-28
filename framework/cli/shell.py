@@ -18,6 +18,7 @@ import select
 import shlex
 import signal
 import sys
+import tempfile
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -1096,7 +1097,8 @@ class EventMillShell(cmd.Cmd):
         artifact_id — ID from the 'artifacts' command (e.g. art_04d30b48)
         --all       — Export every tool-produced artifact in the session
                       (inputs you loaded from a bucket are skipped; they are
-                      already there). 'export all' works too.
+                      already there). 'export all' works too. If 'testlog'
+                      was on, this session's part of the log goes with them.
         subfolder   — Optional path appended inside that folder.
                       Useful for tagging by incident (e.g. incident-2025-04).
 
@@ -1149,15 +1151,16 @@ class EventMillShell(cmd.Cmd):
         artifacts = self.session_manager.list_artifacts()
         produced = [a for a in artifacts if getattr(a, "source_tool", None)]
         skipped_inputs = len(artifacts) - len(produced)
+        folder = f"exports/{self._session_folder()}"
+        if subfolder:
+            folder = f"{folder}/{subfolder}"
         if not produced:
             print("  No tool-produced artifacts to export.")
             if skipped_inputs:
                 print(f"  ({skipped_inputs} loaded input(s) skipped — already in a bucket.)")
+            self._print_session_folder(self._export_session_testlog(folder))
             return
 
-        folder = f"exports/{self._session_folder()}"
-        if subfolder:
-            folder = f"{folder}/{subfolder}"
         print(f"  Exporting {len(produced)} tool-produced artifact(s) to {folder}/ ...")
         ok = 0
         uri = None
@@ -1176,11 +1179,48 @@ class EventMillShell(cmd.Cmd):
                 uri = done
         print(f"  Exported {ok}/{len(produced)}."
               + (f" {skipped_inputs} loaded input(s) skipped." if skipped_inputs else ""))
-        if uri:
-            where = uri.rsplit("/", 1)[0]
-            print(f"  Session folder: {where}/")
-            if where.startswith("gs://"):
-                print(f'  Download it all: gcloud storage cp -r "{where}" .')
+        self._print_session_folder(self._export_session_testlog(folder) or uri)
+
+    def _print_session_folder(self, uri: str | None) -> None:
+        if not uri:
+            return
+        where = uri.rsplit("/", 1)[0]
+        print(f"  Session folder: {where}/")
+        if where.startswith("gs://"):
+            print(f'  Download it all: gcloud storage cp -r "{where}" .')
+
+    def _export_session_testlog(self, folder: str) -> str | None:
+        """Upload this session's test-log lines. Returns the last URI, or None."""
+        session = self.session_manager.get_current_session()
+        try:
+            found = TURN_LOG.session_lines(session.session_id)
+        except OSError as e:
+            print(f"  ✗ Test log could not be read: {e}")
+            return None
+        if not found:
+            print("  Test log: nothing logged for this session"
+                  + ("." if TURN_LOG.enabled else " ('testlog on' starts it)."))
+            return None
+        uri = None
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, lines in found.items():
+                part = Path(tmp) / f"testlog-{name}"
+                try:
+                    part.write_text("".join(lines), encoding="utf-8")
+                    resolved = self.storage_resolver.upload(
+                        local_path=part,
+                        filename=part.name,
+                        pillar=session.active_pillar or "log_analysis",
+                        workspace_folder=folder,
+                        target="common",
+                    )
+                    uri = resolved.uri
+                    print(f"  ✓ Test log: {uri} ({len(lines)} line(s))")
+                    log_user_activity("testlog_export", {"destination": uri})
+                except Exception as e:
+                    print(f"  ✗ Export of {part.name} failed: {e}")
+                    logger.error("Test log export failed: %s", e)
+        return uri
 
     def _session_folder(self) -> str:
         """A folder name for this session: what the user called it, plus its ID.
@@ -4133,7 +4173,11 @@ class EventMillShell(cmd.Cmd):
             return
         session = self.session_manager.get_current_session()
         pillar = session.active_pillar if session else None
-        TURN_LOG.begin(line.split("\n")[0][:500], str(pillar) if pillar else None)
+        TURN_LOG.begin(
+            line.split("\n")[0][:500],
+            str(pillar) if pillar else None,
+            session.session_id if session else None,
+        )
         self._turn_stdout = sys.stdout
         self._turn_tee = Tee(sys.stdout)
         sys.stdout = self._turn_tee
@@ -5459,8 +5503,9 @@ class EventMillShell(cmd.Cmd):
         whether an answer was right is the tester's job.
 
         EVENTMILL_TESTLOG=1 turns it on at start. On Cloud Run the workspace
-        is lost when the instance recycles: 'testlog export' copies both files
-        to the common bucket under testlogs/.
+        is lost when the instance recycles. 'export --all' sends this session's
+        lines with its other files; 'testlog export' copies both whole files,
+        every session's lines included, to the common bucket under testlogs/.
         """
         parts = arg.split()
         action = parts[0].lower() if parts else "status"

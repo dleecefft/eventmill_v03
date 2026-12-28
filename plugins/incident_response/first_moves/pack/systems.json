@@ -6,10 +6,10 @@
   "_controls": "The places where a disruption is actually made. layer: 4 or 4-7 for network protection. soc_can_change: the SOC can update it itself. automatable: it has an API the SOC may call. owner: who changes it when the SOC cannot; the system's owner if left out. Each system's 'disruption' names the control for every action, or \"none\" when that action is not possible there.",
   "controls": {
     "edge_policy": {"name": "Edge firewall policy", "layer": "4-7", "soc_can_change": true, "automatable": true, "owner": "network_team"},
-    "conditional_access": {"name": "Entra Conditional Access named locations", "layer": "7", "soc_can_change": false, "automatable": true, "owner": "identity_team"},
+    "conditional_access": {"name": "Entra Conditional Access named locations (not third-party or multi-tenant apps)", "layer": "7", "soc_can_change": false, "automatable": true, "owner": "identity_team"},
     "edr": {"name": "Defender XDR device isolation", "soc_can_change": true, "automatable": true},
     "identity_admin": {"name": "Active Directory and Entra ID", "soc_can_change": false, "automatable": true, "owner": "identity_team"},
-    "cloud_sessions": {"name": "Entra ID session sign-out", "soc_can_change": true, "automatable": true, "owner": "identity_team"},
+    "cloud_sessions": {"name": "Entra ID session sign-out (users, not applications)", "soc_can_change": true, "automatable": true, "owner": "identity_team"},
     "cloud_iam": {"name": "Cloud IAM", "soc_can_change": false, "automatable": true, "owner": "cloud_team"},
     "own_accounts": {"name": "The system's own accounts", "soc_can_change": false, "automatable": false},
     "site_runbook": {"name": "Service stop from the site runbook", "soc_can_change": false, "automatable": false}
@@ -329,8 +329,8 @@
       "talks_to": [
         {"system_id": "m365_tenant", "via": "Application permissions granted to the provider", "credentials_on_host": true, "credential": "mspbackup-connector"}
       ],
-      "disruption": {"block_source_ip": "none", "end_sessions": "cloud_sessions", "revoke_account": "identity_admin", "edr_isolate_host": "none", "take_down_application": "none"},
-      "permitted_actions": ["end_sessions", "revoke_account"],
+      "disruption": {"block_source_ip": "none", "end_sessions": "none", "revoke_account": "identity_admin", "edr_isolate_host": "none", "take_down_application": "none"},
+      "permitted_actions": ["revoke_account"],
       "owner": "identity_team"
     },
     {
@@ -407,6 +407,8 @@
   "protected": [
     {"kind": "account", "match": "svc-backup", "blocks": ["revoke_account", "end_sessions"], "reason": "Backup service account; revoking it stops every backup job", "contact": "dba_team"},
     {"kind": "account", "match": "breakglass-*", "blocks": ["revoke_account", "end_sessions"], "reason": "Emergency admin accounts; the last way into the tenant if admins are locked out", "contact": "incident_lead"},
+    {"kind": "application", "match": "mspbackup-connector", "blocks": ["end_sessions"], "reason": "An application, not a user: session sign-out does not cut it off. To cut it off fast, ask for the app to be disabled in Entra ID; cloud backups stop until it is enabled again", "contact": "identity_team"},
+    {"kind": "application", "match": "n8n-m365-connector", "blocks": ["end_sessions"], "reason": "An application, not a user: session sign-out does not cut it off. To cut it off fast, ask for the app to be disabled in Entra ID; workflows that use Microsoft 365 stop until it is enabled again", "contact": "identity_team"},
     {"kind": "host", "match": "dc-*", "blocks": ["*"], "reason": "Domain controllers: containment is the incident lead's call", "contact": "incident_lead"}
   ]
 }

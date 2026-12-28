@@ -94,7 +94,8 @@
       ],
       "embedded_procedure": [
         "Confirm with the SME: the rotation options, the alternate admin accounts, and what else uses this credential. Do not change it yourself",
-        "Ask the SME to end its open sessions first, VPN tunnels included",
+        "Cloud application: ask the SME to disable the app in the tenant first, and remove any secret or role the attacker added. Do not delete the app. Tokens already issued can keep working for an hour or more",
+        "Any other account: ask the SME to end its open sessions first, VPN tunnels included",
         "Do not wait for the reset: carry on with the other actions on this card",
         "Record who you spoke to, the time and what was agreed in the case"
       ]
@@ -134,7 +135,7 @@
       "preserve_first": "None needed",
       "procedure": [
         "Check it is not an address your own staff, remote admins or suppliers work from",
-        "Add the address to the edge firewall deny list",
+        "Add the address to the deny list of the control named above",
         "Expect the attacker to rotate addresses; this buys minutes, not safety"
       ]
     },
@@ -145,7 +146,7 @@
       "d3fend": ["Session Termination", "Authentication Cache Invalidation"],
       "accepted_evidence": ["host_internal", "network_observed", "identity_confirmed"],
       "accepted_verdicts": ["intrusion"],
-      "criteria": "The attacker holds an open session, token or VPN tunnel for this account",
+      "criteria": "The attacker holds an open session, token or VPN tunnel for this user account. Not for a cloud application: signing out users does not cut it off",
       "needs": "Someone with rights in the system that holds the sessions must be able to end them",
       "stops": "The sessions open now. A stolen password or long-lived key still signs in again, and Kerberos tickets can last until they expire: reset the credential as well if it was exposed",
       "disruption": "low",

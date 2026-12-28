@@ -34,6 +34,7 @@ Both files are written to `<workspace>/logs/testlog/`, or to `EVENTMILL_TESTLOG_
 |---|---|
 | `timestamp` | UTC, when the call finished |
 | `request_id` | the turn it belongs to |
+| `session_id` | the session it belongs to |
 | `call_seq` | 1, 2, … within the turn (a repair attempt or a retry is a second call) |
 | `pillar`, `tool` | where the call came from |
 | `provider_id`, `vendor`, `model`, `model_version`, `tier` | what answered; `model_version` is what the provider reported serving |
@@ -46,7 +47,7 @@ Both files are written to `<workspace>/logs/testlog/`, or to `EVENTMILL_TESTLOG_
 It also has one `"kind": "turn"` line per turn, with the totals: models used, call count, failed calls, tokens, `cost_usd` (with `cost_complete: false` if any call was unpriced), `model_seconds`, and `elapsed_s` for the whole turn.
 
 **`turns.jsonl`** has one line per analyst turn:
-- `request_id`, `timestamp`, `pillar`;
+- `request_id`, `session_id`, `timestamp`, `pillar`;
 - `command` (`<paste>` for an alert pasted at the prompt) and `tool`;
 - `inputs`: each with a `label` (`alert` or `check_result`) and the full `text`;
 - `output`: everything printed, capped at 200,000 characters, with `output_truncated` set if cut;
@@ -66,7 +67,9 @@ jq -r 'select(.request_id=="t-20261220-143005-3f9a") | .inputs[].text, "----", .
 
 ## On Cloud Run
 
-The container's workspace disappears when the instance recycles. Before you close the tab, copy the files to the common bucket:
+The container's workspace disappears when the instance recycles. Before you close the tab, run `export --all`. It uploads your session's lines as `testlog-costs.jsonl` and `testlog-turns.jsonl`, in the same folder as the session's other files. Running it again replaces them with the longer version.
+
+To copy the whole files instead, including the lines of anyone else using the instance:
 
 ```
 eventmill > testlog export first-moves-round-1

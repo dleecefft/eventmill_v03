@@ -42,12 +42,18 @@ orchestration decision tree or the SOC case assistant.
   system, and a look at the `protected` accounts; `check_pack` lists what is missing.
   Give `--contained <account>` only once its password or key has changed: the card then
   stops suggesting a reset.
+  It is for people, not cloud applications: Entra ID signs out users only. List each
+  application you rely on under `protected` with `"kind": "application"`, blocking
+  `end_sessions`, and say in the reason what stops if it is disabled.
 - **Delay on the card (0.3.4).** Under each check the card says how late its evidence
   arrives. If the alert's own events are not due yet it says TOO EARLY and when to run
   the check again. It changes no assessment and holds back no action.
 - **After the first full sequence test (0.3.5).** The database check counts activity from
   the application server too. When code holds back part of what the model proposed, the
   decision line says what to do now and what not yet.
+- **Account advice carries over (0.3.6).** After `result`, an account action the last card
+  justified stays, marked "Carried over", if the model still proposes it with high
+  confidence. A bad paste no longer withdraws it. `alert` starts fresh and carries nothing.
 - **Model usage on the card (0.3.4).** The last lines show the model, calls, seconds,
   tokens and estimated cost. The same totals are in `model_usage` in the JSON result.
 - Limit: `--from host` counts for that one card. Say it again on the next result.

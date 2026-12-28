@@ -1861,6 +1861,20 @@ def validate_card(
         evidence_hosts += more["hosts"]
         evidence_accounts += more["accounts"]
         source_ips.update(more["src_ips"])
+    # Accounts the last card already justified acting on. A new result adds to that
+    # evidence; one that is off the subject, or a bad paste, does not take it away.
+    prior_items = (
+        prior_card.get("containment") if isinstance(prior_card, dict) else None
+    )
+    justified_accounts = [
+        str(i["target"])
+        for i in (prior_items if isinstance(prior_items, list) else [])
+        if isinstance(i, dict)
+        and i.get("target")
+        and i.get("action_id") in acts
+        and action_scope(i["action_id"], acts[i["action_id"]]) == "account"
+    ]
+    evidence_accounts += justified_accounts
     if card.get("host") and _named_in(card["host"], evidence_text):
         evidence_hosts.append(card["host"])
     protections = protected_entries(pack)
@@ -1937,6 +1951,7 @@ def validate_card(
     def _gate(item: dict[str, Any], floor: bool = False) -> None:
         aid, target = item.get("action_id"), item.get("target")
         why = str(item.get("why") or "")
+        item.pop("carried_over", None)
         if not isinstance(target, str) or not target:
             notes.append(f"{aid}: no target given; not recommended")
             return
@@ -1955,7 +1970,11 @@ def validate_card(
         nameless = False
         if scope == "account":
             named, system_target = find_credential(
-                target, why, evidence_text, evidence_accounts, pack
+                target,
+                why,
+                "\n".join([evidence_text, *justified_accounts]),
+                evidence_accounts,
+                pack,
             )
             if named is None and system_target is None:
                 notes.append(
@@ -2093,13 +2112,26 @@ def validate_card(
                     )
             else:
                 fits = origin in evidence
+            if (
+                not fits
+                and scope == "account"
+                and not nameless
+                and any(_same_account(target, a) for a in justified_accounts)
+            ):
+                fits = item["carried_over"] = True
             missing = []
             if not high or assessment["verdict"] not in verdicts:
                 missing.append(
                     "a high-confidence assessment of "
                     + " or ".join(v.replace("_", " ") for v in verdicts)
                 )
-            if not fits:
+            if not fits and scope == "account" and origin in evidence:
+                missing.append(
+                    f"evidence about {target}: this evidence does not show it signing "
+                    "in or making a change. If an earlier card advised this, that "
+                    "advice still stands"
+                )
+            elif not fits:
                 missing.append(
                     " or ".join(e.replace("_", "-") for e in evidence)
                     + f" evidence (this card rests on {origin.replace('_', '-')} evidence)"
@@ -2653,6 +2685,10 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             out.append(f"     Fits: {item['capability_basis']}")
         if act.get("stops") and first == target:
             out.append(f"     Stops: {act['stops']}")
+        if item.get("carried_over"):
+            out.append(
+                "     Carried over from the last card: the new result does not change it"
+            )
         if item.get("recheck"):
             out.append(f"     ! {item['recheck']}")
         if item.get("depends_on"):

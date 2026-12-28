@@ -179,7 +179,7 @@ class FirstMoves:
     def metadata(self) -> dict[str, Any]:
         return {
             "tool_name": "first_moves",
-            "version": "0.3.5",
+            "version": "0.3.6",
             "pillar": "incident_response",
         }
 
