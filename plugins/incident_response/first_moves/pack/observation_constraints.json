@@ -112,7 +112,7 @@
       "profile_id": "demo_endpoint_direct_query",
       "example": true,
       "source": "Endpoint sensor, queried in its own console",
-      "query_destination": {"tool_id": "defender_xdr", "dataset": "DeviceProcessEvents"},
+      "query_destination": {"tool_id": "crowdstrike_falcon", "dataset": "ProcessRollup2"},
       "system_ids": ["portal_web", "peer_app_1", "peer_app_2"],
       "scope": "Servers with the sensor installed; appliances have none",
       "logging_status": "unknown",

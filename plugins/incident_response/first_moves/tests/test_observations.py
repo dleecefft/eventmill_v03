@@ -38,7 +38,8 @@ def legacy(tmp_path):
 
 
 def card_for(pack_dir):
-    llm = FakeLLM(json.dumps(good_card()))
+    check = dict(good_card()["fastest_check"], tool_id="crowdstrike_falcon")
+    llm = FakeLLM(json.dumps(good_card(fastest_check=check)))
     out = tool_mod.FirstMoves().execute(
         {"alert_text": ALERT, "pack_dir": str(pack_dir)}, ctx(llm)
     )

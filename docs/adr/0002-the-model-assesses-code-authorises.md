@@ -4,7 +4,7 @@
 - **Date:** 2026-12-26 (records decisions made from 2026-12-19)
 - **Applies to:** `plugins/incident_response/first_moves`
 - **Related:** `docs/plans/2026-12-22-first-moves-response-policy.md`,
-  change log `2026-12-22-first-moves-accuracy.md`, ADR 0003
+  change log `2026-12-22-first-moves-accuracy.md`, ADR 0003, ADR 0006
 
 ## Context
 

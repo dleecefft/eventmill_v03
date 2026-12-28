@@ -1,0 +1,41 @@
+{
+  "product_id": "aws_cloudtrail_cli",
+  "name": "AWS CloudTrail event history, from the AWS command line",
+  "vendor": "Amazon Web Services",
+  "kind": "cloud_history",
+  "query_language": "aws_cli",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["cloudtrail"],
+  "query_notes": "Works in every account with no setup: 90 days of management events, one Region and one attribute per search. Username is the short name, not the ARN. IAM changes are recorded in us-east-1",
+  "tables": [
+    {
+      "name": "lookup-events",
+      "result_from": "identity",
+      "fields": ["EventTime", "EventSource", "EventName", "Username", "AccessKeyId", "ReadOnly", "Resources", "CloudTrailEvent"],
+      "check": "mentions",
+      "sources": ["https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events-cli.md"],
+      "notes": "CloudTrailEvent holds the full record as text: source address, error code and request"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "aws_identity_activity",
+      "question": "What did this AWS user do?",
+      "query": "aws cloudtrail lookup-events --lookup-attributes AttributeKey=Username,AttributeValue=<user name> --start-time <start> --end-time <end> --query \"Events[].[EventTime,EventSource,EventName]\" --output table",
+      "fields_used": ["EventTime", "EventSource", "EventName", "Username"]
+    },
+    {
+      "question_id": "aws_key_activity",
+      "question": "What was this access key used for?",
+      "query": "aws cloudtrail lookup-events --lookup-attributes AttributeKey=AccessKeyId,AttributeValue=<access key id> --start-time <start> --end-time <end> --query \"Events[].CloudTrailEvent\" --output text",
+      "fields_used": ["AccessKeyId", "CloudTrailEvent"]
+    },
+    {
+      "question_id": "aws_new_access",
+      "question": "Were new access keys created?",
+      "query": "aws cloudtrail lookup-events --region us-east-1 --lookup-attributes AttributeKey=EventName,AttributeValue=CreateAccessKey --start-time <start> --end-time <end> --query \"Events[].[EventTime,Username,EventName]\" --output table",
+      "fields_used": ["EventTime", "Username", "EventName"]
+    }
+  ]
+}

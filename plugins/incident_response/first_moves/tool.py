@@ -179,7 +179,7 @@ class FirstMoves:
     def metadata(self) -> dict[str, Any]:
         return {
             "tool_name": "first_moves",
-            "version": "0.3.6",
+            "version": "0.4.0",
             "pillar": "incident_response",
         }
 
@@ -345,10 +345,15 @@ class FirstMoves:
         card = None
         reason = "no model connected" if llm is None else "model use turned off"
 
+        evidence = f"{alert_text}\n{check_result}" if check_result else alert_text
         if use_llm:
             prompt = promptlib.build_prompt(
                 alert_text,
-                cardlib.compact_pack_text(pack),
+                cardlib.compact_pack_text(
+                    pack,
+                    cardlib.tools_in_play(pack, evidence, prior_card),
+                    cardlib.productlib.search_window(evidence, datetime.now(UTC)),
+                ),
                 payload.get("analyst_note"),
                 parsed_facts=dict(
                     facts,

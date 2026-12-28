@@ -1,0 +1,65 @@
+{
+  "product_id": "splunk_web_db",
+  "name": "Splunk: web, Linux login and Oracle audit logs",
+  "vendor": "Splunk",
+  "kind": "siem_logs",
+  "query_language": "spl",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["splunk"],
+  "query_notes": "index=* searches every index you may read: replace it with your own index name, it is much faster",
+  "tables": [
+    {
+      "name": "sourcetype=access_combined",
+      "result_from": "network",
+      "fields": ["_time", "host", "clientip", "method", "status", "_raw"],
+      "check": "by_hand",
+      "sources": ["https://help.splunk.com/en/splunk-enterprise/get-started/search-tutorial/10.0/part-4-searching-the-tutorial-data/use-fields-to-search"],
+      "built_in": ["_time", "host", "_raw"],
+      "notes": "Web server access logs. Search the request path in _raw"
+    },
+    {
+      "name": "sourcetype=linux_secure",
+      "fields": ["_time", "host", "_raw"],
+      "check": "by_hand",
+      "sources": ["https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.0/configure-source-types/list-of-pretrained-source-types"],
+      "built_in": ["_time", "host", "_raw"],
+      "notes": "Linux logins, sshd and sudo"
+    },
+    {
+      "name": "sourcetype=oracle:audit:unified",
+      "result_from": "network",
+      "fields": ["_time", "host", "_raw"],
+      "check": "mentions",
+      "sources": ["https://splunk.github.io/splunk-add-on-for-oracle-database/SourceTypes"],
+      "built_in": ["_time", "host", "_raw"],
+      "notes": "Oracle UNIFIED_AUDIT_TRAIL. Extracted field names change with the add-on version, so search _raw"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "web_probe_hits",
+      "question": "Which requests from this address worked?",
+      "query": "index=* sourcetype=access_combined earliest=<start_epoch> latest=<end_epoch> host=<host>* clientip=\"<ip>\" (status=200 OR status=500) | table _time method status _raw",
+      "fields_used": ["_time", "host", "clientip", "method", "status", "_raw"]
+    },
+    {
+      "question_id": "web_uploads",
+      "question": "Were files uploaded, and from where?",
+      "query": "index=* sourcetype=access_combined earliest=<start_epoch> latest=<end_epoch> method=POST upload | table _time host clientip status _raw",
+      "fields_used": ["_time", "host", "clientip", "method", "status", "_raw"]
+    },
+    {
+      "question_id": "database_account_activity",
+      "question": "What did this database account do?",
+      "query": "index=* sourcetype=oracle:audit:unified earliest=<start_epoch> latest=<end_epoch> (\"<account>\" OR \"<host>\") | table _time host _raw | sort _time",
+      "fields_used": ["_time", "host", "_raw"]
+    },
+    {
+      "question_id": "ssh_logins",
+      "question": "Who logged in over SSH, and from where?",
+      "query": "index=* sourcetype=linux_secure earliest=<start_epoch> latest=<end_epoch> host=<host>* sshd (Accepted OR Failed) | table _time host _raw",
+      "fields_used": ["_time", "host", "_raw"]
+    }
+  ]
+}

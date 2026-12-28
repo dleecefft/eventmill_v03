@@ -5,49 +5,20 @@
   "alert_sources": [
     {"match": "LLM gateway log", "evidence": "network_observed"}
   ],
+  "_query_tools": "The products you can search. product names a record in products/ (tables, fields and example queries from the vendor's documentation). Anything you add here, such as query_notes, replaces the record's value. tested_here: the date someone last ran an example query on your own system. A tool with no product record needs its own kind, query_language and tables.",
   "query_tools": [
-    {
-      "tool_id": "defender_xdr",
-      "kind": "edr",
-      "query_language": "kql",
-      "tables": [
-        {
-          "name": "DeviceProcessEvents",
-          "fields": ["Timestamp", "DeviceName", "AccountName", "FileName", "ProcessCommandLine", "InitiatingProcessFileName", "InitiatingProcessAccountName"]
-        },
-        {
-          "name": "DeviceFileEvents",
-          "fields": ["Timestamp", "DeviceName", "ActionType", "FileName", "FolderPath", "InitiatingProcessFileName", "InitiatingProcessAccountName"]
-        },
-        {
-          "name": "DeviceNetworkEvents",
-          "fields": ["Timestamp", "DeviceName", "RemoteIP", "RemotePort", "InitiatingProcessFileName"]
-        }
-      ]
-    },
-    {
-      "tool_id": "oracle_audit",
-      "kind": "database_audit",
-      "query_language": "sql",
-      "query_notes": "Account names are stored in upper case unless they were created in quotes, so compare with UPPER(). RETURN_CODE 0 means success",
-      "tables": [
-        {
-          "name": "UNIFIED_AUDIT_TRAIL",
-          "fields": ["EVENT_TIMESTAMP", "DBUSERNAME", "OS_USERNAME", "USERHOST", "ACTION_NAME", "OBJECT_NAME", "RETURN_CODE"]
-        }
-      ]
-    },
-    {
-      "tool_id": "nginx_access_logs",
-      "kind": "web_logs",
-      "query_language": "text_search",
-      "tables": [
-        {
-          "name": "access.log",
-          "fields": ["time", "client_ip", "method", "path", "status", "bytes", "user_agent"]
-        }
-      ]
-    }
+    {"tool_id": "defender_xdr", "product": "defender_xdr", "tested_here": null},
+    {"tool_id": "crowdstrike_falcon", "product": "crowdstrike_falcon", "tested_here": null},
+    {"tool_id": "sentinel_m365", "product": "sentinel_m365", "tested_here": null},
+    {"tool_id": "sentinel_infra", "product": "sentinel_infra", "tested_here": null},
+    {"tool_id": "sentinel_aws", "product": "sentinel_aws", "tested_here": null},
+    {"tool_id": "splunk", "product": "splunk_web_db", "tested_here": null},
+    {"tool_id": "splunk_aws", "product": "splunk_aws", "tested_here": null},
+    {"tool_id": "oracle_audit", "product": "oracle_unified_audit", "tested_here": null},
+    {"tool_id": "postgresql_log", "product": "postgresql_log", "tested_here": null},
+    {"tool_id": "nginx_access_logs", "product": "nginx_access_log", "tested_here": null},
+    {"tool_id": "aws_cloudtrail_cli", "product": "aws_cloudtrail_cli", "tested_here": null},
+    {"tool_id": "syslog_server", "product": "syslog_server", "tested_here": null}
   ],
   "actions": {
     "edr_isolate_host": {

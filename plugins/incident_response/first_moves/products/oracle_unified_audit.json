@@ -1,0 +1,35 @@
+{
+  "product_id": "oracle_unified_audit",
+  "name": "Oracle Database unified auditing",
+  "vendor": "Oracle",
+  "kind": "database_audit",
+  "query_language": "sql",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["oracle"],
+  "query_notes": "Account names are stored in upper case unless they were created in quotes, so compare with UPPER(). RETURN_CODE 0 means success. EVENT_TIMESTAMP is the session's local time; EVENT_TIMESTAMP_UTC is UTC",
+  "tables": [
+    {
+      "name": "UNIFIED_AUDIT_TRAIL",
+      "result_from": "network",
+      "fields": ["EVENT_TIMESTAMP", "EVENT_TIMESTAMP_UTC", "DBUSERNAME", "OS_USERNAME", "USERHOST", "CLIENT_PROGRAM_NAME", "ACTION_NAME", "OBJECT_SCHEMA", "OBJECT_NAME", "RETURN_CODE"],
+      "more_fields": ["SQL_TEXT", "TERMINAL", "SESSIONID", "AUTHENTICATION_TYPE", "SYSTEM_PRIVILEGE_USED", "UNIFIED_AUDIT_POLICIES"],
+      "check": "mentions",
+      "sources": ["https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/UNIFIED_AUDIT_TRAIL.html"]
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "database_account_activity",
+      "question": "What did this database account do, and which others were tried from the same server?",
+      "query": "SELECT EVENT_TIMESTAMP_UTC, DBUSERNAME, USERHOST, ACTION_NAME, OBJECT_NAME, RETURN_CODE FROM UNIFIED_AUDIT_TRAIL WHERE (UPPER(DBUSERNAME) = UPPER('<account>') OR UPPER(USERHOST) LIKE UPPER('%<host>%')) AND EVENT_TIMESTAMP_UTC BETWEEN TO_TIMESTAMP('<start>','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AND TO_TIMESTAMP('<end>','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') ORDER BY EVENT_TIMESTAMP_UTC",
+      "fields_used": ["EVENT_TIMESTAMP_UTC", "DBUSERNAME", "USERHOST", "ACTION_NAME", "OBJECT_NAME", "RETURN_CODE"]
+    },
+    {
+      "question_id": "database_failed_logins",
+      "question": "Which accounts failed to log in, and from where?",
+      "query": "SELECT DBUSERNAME, USERHOST, RETURN_CODE, COUNT(*) FROM UNIFIED_AUDIT_TRAIL WHERE ACTION_NAME = 'LOGON' AND RETURN_CODE <> 0 AND EVENT_TIMESTAMP_UTC BETWEEN TO_TIMESTAMP('<start>','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AND TO_TIMESTAMP('<end>','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') GROUP BY DBUSERNAME, USERHOST, RETURN_CODE",
+      "fields_used": ["DBUSERNAME", "USERHOST", "ACTION_NAME", "RETURN_CODE", "EVENT_TIMESTAMP_UTC"]
+    }
+  ]
+}

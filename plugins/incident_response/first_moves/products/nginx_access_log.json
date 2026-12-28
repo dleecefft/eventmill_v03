@@ -1,0 +1,35 @@
+{
+  "product_id": "nginx_access_log",
+  "name": "nginx access log, searched as text",
+  "vendor": "nginx",
+  "kind": "web_logs",
+  "query_language": "text_search",
+  "reviewed": null,
+  "basis": "our own labels for the default log order",
+  "alert_match": ["nginx"],
+  "query_notes": "Read from <start> to <end>",
+  "tables": [
+    {
+      "name": "access.log",
+      "result_from": "network",
+      "fields": ["time", "client_ip", "method", "path", "status", "bytes", "user_agent"],
+      "check": "by_hand",
+      "sources": ["https://nginx.org/en/docs/http/ngx_http_log_module.html"],
+      "notes": "Our names for the parts of a line, in the default order. The file itself has no field names"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "web_probe_hits",
+      "question": "Which requests from this address worked?",
+      "query": "grep '^<ip> ' /var/log/nginx/access.log | grep -E '\" (200|500) '   # client_ip, then method and path, then status",
+      "fields_used": ["client_ip", "method", "path", "status"]
+    },
+    {
+      "question_id": "web_uploads",
+      "question": "Were files uploaded, and from where?",
+      "query": "grep '\"POST ' /var/log/nginx/access.log | grep -i upload   # method and path; client_ip comes first",
+      "fields_used": ["client_ip", "method", "path"]
+    }
+  ]
+}

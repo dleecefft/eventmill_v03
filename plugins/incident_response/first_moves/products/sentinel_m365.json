@@ -1,0 +1,89 @@
+{
+  "product_id": "sentinel_m365",
+  "name": "Microsoft Defender XDR / Sentinel, Log Analytics: Entra ID and Office 365",
+  "vendor": "Microsoft",
+  "kind": "identity_logs",
+  "query_language": "kql",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["entra", "azure ad", "microsoft defender xdr", "signinlogs", "aadserviceprincipalsigninlogs", "auditlogs", "officeactivity", "identity protection", "defender for office"],
+  "tables": [
+    {
+      "name": "SigninLogs",
+      "result_from": "identity",
+      "fields": ["TimeGenerated", "UserPrincipalName", "IPAddress", "Location", "AppDisplayName", "ResultType", "ResultDescription", "AuthenticationRequirement", "ConditionalAccessStatus", "UserAgent"],
+      "more_fields": ["AADTenantId", "Agent", "AlternateSignInName", "AppId", "AppliedConditionalAccessPolicies", "AppliedEventListeners", "AppOwnerTenantId", "AuthenticationAppDeviceDetails", "AuthenticationAppPolicyEvaluationDetails", "AuthenticationContextClassReferences", "AuthenticationDetails", "AuthenticationMethodsUsed", "AuthenticationProcessingDetails", "AuthenticationProtocol", "AuthenticationRequirementPolicies", "AuthenticatorAppLocation", "AutonomousSystemNumber", "Category", "ClientAppUsed", "ClientCredentialType", "ClientSessionId", "ConditionalAccessAudiences", "ConditionalAccessPolicies", "CorrelationId", "CreatedDateTime", "CrossTenantAccessType", "DeviceDetail", "DurationMs", "FederatedCredentialId", "FlaggedForReview", "GlobalSecureAccessIpAddress", "HomeTenantId", "HomeTenantName", "Id", "Identity", "IncomingTokenType", "IPAddressFromResourceProvider", "IsInteractive", "IsRisky", "IsTenantRestricted", "IsThroughGlobalSecureAccess", "Level", "LocationDetails", "MfaDetail", "NetworkLocationDetails", "OperationName", "OperationVersion", "OriginalRequestId", "OriginalTransferMethod", "ProcessingTimeInMilliseconds", "Resource", "ResourceDisplayName", "ResourceGroup", "ResourceId", "ResourceIdentity", "ResourceOwnerTenantId", "ResourceProvider", "ResourceServicePrincipalId", "ResourceTenantId", "ResultSignature", "RiskDetail", "RiskEventTypes", "RiskEventTypes_V2", "RiskLevel", "RiskLevelAggregated", "RiskLevelDuringSignIn", "RiskState", "RootActorID", "ServicePrincipalId", "ServicePrincipalName", "SessionId", "SessionLifetimePolicies", "SignInIdentifier", "SignInIdentifierType", "SourceAppClientId", "SourceSystem", "Status", "TokenIssuerName", "TokenIssuerType", "TokenProtectionStatusDetails", "Type", "UniqueTokenIdentifier", "UserDisplayName", "UserId", "UserType"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/signinlogs"],
+      "notes": "User sign-ins. ResultType 0 is a success"
+    },
+    {
+      "name": "AADServicePrincipalSignInLogs",
+      "result_from": "identity",
+      "fields": ["TimeGenerated", "ServicePrincipalName", "ServicePrincipalId", "AppId", "IPAddress", "ResourceDisplayName", "ResultType", "ServicePrincipalCredentialKeyId"],
+      "more_fields": ["AADTenantId", "Agent", "AppOwnerTenantId", "AuthenticationContextClassReferences", "AuthenticationProcessingDetails", "AutonomousSystemNumber", "Category", "ClientCredentialType", "ConditionalAccessAudiences", "ConditionalAccessPolicies", "ConditionalAccessStatus", "CorrelationId", "CreatedDateTime", "DurationMs", "FederatedCredentialId", "Id", "Identity", "Level", "Location", "LocationDetails", "NetworkLocationDetails", "OperationName", "OperationVersion", "ResourceGroup", "ResourceIdentity", "ResourceOwnerTenantId", "ResourceServicePrincipalId", "ResultDescription", "ResultSignature", "ServicePrincipalCredentialThumbprint", "SessionId", "SourceSystem", "TenantId", "Type", "UniqueTokenIdentifier", "UserAgent"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aadserviceprincipalsigninlogs"],
+      "notes": "Cloud application sign-ins. ResultType 0 is a success"
+    },
+    {
+      "name": "AuditLogs",
+      "result_from": "identity",
+      "fields": ["TimeGenerated", "OperationName", "Result", "InitiatedBy", "TargetResources", "AdditionalDetails", "CorrelationId"],
+      "more_fields": ["AADOperationType", "AADTenantId", "ActivityDateTime", "ActivityDisplayName", "Category", "DurationMs", "Id", "Identity", "Level", "Location", "LoggedByService", "OperationVersion", "Resource", "ResourceGroup", "ResourceId", "ResourceProvider", "ResultDescription", "ResultReason", "ResultSignature", "ResultType", "SourceSystem", "Type"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/auditlogs"],
+      "notes": "Directory changes. InitiatedBy and TargetResources are JSON: use tostring() to search them"
+    },
+    {
+      "name": "MicrosoftGraphActivityLogs",
+      "result_from": "identity",
+      "fields": ["TimeGenerated", "AppId", "ServicePrincipalId", "UserId", "IPAddress", "RequestMethod", "RequestUri", "ResponseStatusCode", "UserAgent"],
+      "more_fields": ["AadTenantId", "ApiVersion", "ATContent", "ATContentH", "ATContentP", "ClientAuthMethod", "ClientRequestId", "ConditionalAccessStatus", "DeviceId", "DurationMs", "IdentityProvider", "Location", "OperationId", "RequestId", "ResponseSizeBytes", "Roles", "Scopes", "SessionId", "SignInActivityId", "SourceSystem", "TenantId", "TokenIssuedAt", "Type", "UniqueTokenId", "Wids"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/microsoftgraphactivitylogs"],
+      "notes": "Graph calls. Holds AppId, not the application's name: take it from the sign-in row"
+    },
+    {
+      "name": "OfficeActivity",
+      "result_from": "identity",
+      "fields": ["TimeGenerated", "OfficeWorkload", "Operation", "UserId", "AppId", "ClientAppId", "ClientIP", "Client_IPAddress", "MailboxOwnerUPN", "ResultStatus"],
+      "more_fields": ["AADGroupId", "AADTarget", "Activity", "Actor", "ActorContextId", "ActorIpAddress", "AddOnGuid", "AddonName", "AddOnType", "AffectedItems", "AppAccessContext", "AppDistributionMode", "Application", "ApplicationId", "AppPoolName", "ArtifactsShared", "Attendees", "AzureActiveDirectory_EventType", "AzureADAppId", "ChannelGuid", "ChannelName", "ChannelType", "ChatName", "ChatThreadId", "Client", "ClientInfoString", "ClientMachineName", "ClientProcessName", "ClientVersion", "CommunicationType", "CrossMailboxOperations", "CustomEvent", "DataCenterSecurityEventType", "DestFolder", "DestinationFileExtension", "DestinationFileName", "DestinationRelativeUrl", "DestMailboxId", "DestMailboxOwnerMasterAccountSid", "DestMailboxOwnerSid", "DestMailboxOwnerUPN", "DeviceInformation", "EffectiveOrganization", "ElevationApprovedTime", "ElevationApprover", "ElevationDuration", "ElevationRequestId", "ElevationRole", "ElevationTime", "Event_Data", "EventSource", "ExtendedProperties", "ExternalAccess", "ExtraProperties", "Folder", "Folders", "GenericInfo", "InternalLogonType", "InterSystemsId", "IntraSystemId", "IsJoinedFromLobby", "IsManagedDevice", "Item", "ItemName", "ItemType", "JoinTime", "LeaveTime", "ListItemUniqueId", "LoginStatus", "Logon_Type", "LogonUserDisplayName", "LogonUserSid", "MachineDomainInfo", "MachineId", "MailboxGuid", "MailboxOwnerMasterAccountSid", "MailboxOwnerSid", "MeetingDetailId", "Members", "MessageId", "ModifiedObjectResolvedName", "ModifiedProperties", "Name", "NewValue", "OfficeId", "OfficeObjectId", "OfficeTenantId", "OldValue", "OperationProperties", "OperationScope", "OrganizationId", "OrganizationName", "OriginatingServer", "Parameters", "RecordType", "ResultReasonType", "SendAsUserMailboxGuid", "SendAsUserSmtp", "SendonBehalfOfUserMailboxGuid", "SendOnBehalfOfUserSmtp", "SensitivityLabelId", "SharingType", "Site_", "Site_Url", "Source_Name", "SourceFileExtension", "SourceFileName", "SourceRecordId", "SourceRelativeUrl", "SourceSystem", "SRPolicyId", "SRPolicyName", "SRRuleMatchDetails", "Start_Time", "SupportTicketId", "TabType", "TargetContextId", "TargetUserId", "TargetUserOrGroupName", "TargetUserOrGroupType", "TeamGuid", "TeamName", "TenantId", "Type", "UniqueSharingId", "UserAgent", "UserDomain", "UserKey", "UserSharedWith", "UserType"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/officeactivity"],
+      "notes": "Exchange, SharePoint and Teams. Holds the application's ID, not its name"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "signins_by_account",
+      "question": "Did this account sign in, and from where?",
+      "query": "SigninLogs | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where UserPrincipalName =~ '<account>' | project TimeGenerated, IPAddress, Location, AppDisplayName, ResultType, ResultDescription, AuthenticationRequirement | order by TimeGenerated asc",
+      "fields_used": ["TimeGenerated", "UserPrincipalName", "IPAddress", "Location", "AppDisplayName", "ResultType", "ResultDescription", "AuthenticationRequirement"]
+    },
+    {
+      "question_id": "app_signins",
+      "question": "Where has this application signed in from, and with which key?",
+      "query": "AADServicePrincipalSignInLogs | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where ServicePrincipalName =~ '<account>' | summarize Signins=count(), First=min(TimeGenerated) by AppId, IPAddress, ResourceDisplayName, ServicePrincipalCredentialKeyId, ResultType",
+      "fields_used": ["TimeGenerated", "ServicePrincipalName", "AppId", "IPAddress", "ResourceDisplayName", "ServicePrincipalCredentialKeyId", "ResultType"]
+    },
+    {
+      "question_id": "account_actions",
+      "question": "What did this account or application change?",
+      "query": "AuditLogs | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where tostring(InitiatedBy) has '<account>' or tostring(TargetResources) has '<account>' | project TimeGenerated, OperationName, Result, InitiatedBy, TargetResources | order by TimeGenerated asc",
+      "fields_used": ["TimeGenerated", "OperationName", "Result", "InitiatedBy", "TargetResources"]
+    },
+    {
+      "question_id": "graph_calls",
+      "question": "What did this application ask Graph for?",
+      "query": "MicrosoftGraphActivityLogs | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where AppId == '<app id>' | summarize Calls=count() by RequestMethod, Path=tostring(split(RequestUri, '?')[0]), ResponseStatusCode, IPAddress",
+      "fields_used": ["TimeGenerated", "AppId", "RequestMethod", "RequestUri", "ResponseStatusCode", "IPAddress"]
+    },
+    {
+      "question_id": "mailbox_reads",
+      "question": "Which mailboxes did this application read?",
+      "query": "OfficeActivity | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where Operation == 'MailItemsAccessed' and (AppId == '<app id>' or ClientAppId == '<app id>') | summarize Reads=count() by MailboxOwnerUPN, ClientIP, Client_IPAddress",
+      "fields_used": ["TimeGenerated", "Operation", "AppId", "ClientAppId", "MailboxOwnerUPN", "ClientIP", "Client_IPAddress"]
+    }
+  ]
+}

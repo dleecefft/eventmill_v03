@@ -1,0 +1,29 @@
+{
+  "product_id": "postgresql_log",
+  "name": "PostgreSQL server log",
+  "vendor": "PostgreSQL",
+  "kind": "database_audit",
+  "query_language": "text_search",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["postgres", "postgresql"],
+  "query_notes": "PostgreSQL logs neither connections nor statements unless log_connections and log_statement are turned on: an empty result may only mean that. Read from <start> to <end>",
+  "tables": [
+    {
+      "name": "postgresql log",
+      "result_from": "network",
+      "fields": ["log_time", "user_name", "database_name", "connection_from", "command_tag", "error_severity", "message", "detail", "query", "application_name"],
+      "check": "mentions",
+      "sources": ["https://www.postgresql.org/docs/current/runtime-config-logging.html"],
+      "notes": "These are the columns of the CSV log. The plain text log holds the same facts in its message"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "database_account_activity",
+      "question": "What did this database account do, and from where?",
+      "query": "grep '<account>' <postgresql log file> | grep -E 'connection|statement|COPY|FATAL'   # fields user_name, connection_from, message",
+      "fields_used": ["user_name", "connection_from", "message"]
+    }
+  ]
+}

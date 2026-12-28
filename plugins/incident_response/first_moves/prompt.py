@@ -28,7 +28,9 @@ says came from the host, shows execution. When PARSED FACTS lists \
 confirmed_accounts, the identity provider recorded a completed sign-in or change \
 by those accounts: that can support revoking them, never isolating a host.
 4. Pick the ONE check most likely to change the judgement, using a pack tool and \
-only its fields, and say what a positive and a negative result would each mean.
+only its fields, and say what a positive and a negative result would each mean. Write \
+it in that tool's query language. If one of the tool's examples asks your question, \
+adapt it: its times are already filled in, you replace the names in <angle brackets>.
 5. Before proposing anything, read disruption_options in PARSED FACTS: what is \
 possible on this system, and through which control. Never propose an action marked \
 "not possible" or "protected". Prefer the least disruptive, most easily reversed \

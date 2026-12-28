@@ -1,0 +1,36 @@
+{
+  "product_id": "aws_athena_cloudtrail",
+  "name": "AWS CloudTrail logs in Amazon Athena",
+  "vendor": "Amazon Web Services",
+  "kind": "cloud_audit",
+  "query_language": "sql",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["athena"],
+  "query_notes": "cloudtrail_logs is the table name used in AWS's own instructions; someone must create it first. Add the region, year, month and day partitions to a search or it reads every log",
+  "tables": [
+    {
+      "name": "cloudtrail_logs",
+      "result_from": "identity",
+      "fields": ["eventtime", "eventsource", "eventname", "awsregion", "sourceipaddress", "useragent", "errorcode", "errormessage", "useridentity", "requestparameters", "responseelements", "recipientaccountid"],
+      "more_fields": ["eventid", "eventtype", "readonly", "resources", "requestid", "region", "year", "month", "day"],
+      "check": "mentions",
+      "sources": ["https://docs.aws.amazon.com/athena/latest/ug/create-cloudtrail-table.md"],
+      "notes": "useridentity has parts: useridentity.arn, useridentity.username, useridentity.accesskeyid"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "aws_identity_activity",
+      "question": "What did this AWS identity do, and from where?",
+      "query": "SELECT eventtime, eventsource, eventname, sourceipaddress, errorcode FROM cloudtrail_logs WHERE useridentity.arn LIKE '%<account>%' AND eventtime BETWEEN '<start>' AND '<end>' ORDER BY eventtime",
+      "fields_used": ["eventtime", "eventsource", "eventname", "sourceipaddress", "errorcode", "useridentity"]
+    },
+    {
+      "question_id": "aws_new_access",
+      "question": "Were users, keys or permissions added?",
+      "query": "SELECT eventtime, eventname, useridentity.arn, sourceipaddress, errorcode, requestparameters FROM cloudtrail_logs WHERE eventname IN ('CreateUser','CreateAccessKey','CreateLoginProfile','AttachUserPolicy','PutUserPolicy','AttachRolePolicy','PutRolePolicy','UpdateAssumeRolePolicy') AND eventtime BETWEEN '<start>' AND '<end>' ORDER BY eventtime",
+      "fields_used": ["eventtime", "eventname", "useridentity", "sourceipaddress", "errorcode", "requestparameters"]
+    }
+  ]
+}

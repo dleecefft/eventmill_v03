@@ -1,0 +1,42 @@
+{
+  "product_id": "splunk_aws",
+  "name": "Splunk: AWS CloudTrail",
+  "vendor": "Splunk",
+  "kind": "cloud_audit",
+  "query_language": "spl",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["splunk", "aws:cloudtrail"],
+  "query_notes": "index=* searches every index you may read: replace it with your own index name, it is much faster",
+  "tables": [
+    {
+      "name": "sourcetype=aws:cloudtrail",
+      "result_from": "identity",
+      "fields": ["_time", "eventTime", "eventSource", "eventName", "userIdentity.arn", "userIdentity.accessKeyId", "sourceIPAddress", "userAgent", "errorCode", "requestParameters", "recipientAccountId", "awsRegion"],
+      "more_fields": ["user", "src_ip", "user_agent", "user_access_key", "eventID", "eventType", "readOnly"],
+      "check": "mentions",
+      "sources": ["https://raw.githubusercontent.com/splunk/security_content/develop/data_sources/aws_cloudtrail_createaccesskey.yml"],
+      "notes": "Splunk Add-on for AWS. No errorCode, or errorCode=success, means the call worked"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "aws_identity_activity",
+      "question": "What did this AWS identity do, and from where?",
+      "query": "index=* sourcetype=aws:cloudtrail earliest=<start_epoch> latest=<end_epoch> userIdentity.arn=\"*<account>*\" | stats count min(_time) as first values(errorCode) as errors by eventSource eventName sourceIPAddress | sort first",
+      "fields_used": ["_time", "userIdentity.arn", "eventSource", "eventName", "sourceIPAddress", "errorCode"]
+    },
+    {
+      "question_id": "aws_new_access",
+      "question": "Were users, keys or permissions added?",
+      "query": "index=* sourcetype=aws:cloudtrail earliest=<start_epoch> latest=<end_epoch> (eventName IN (\"CreateUser\",\"CreateAccessKey\",\"CreateLoginProfile\",\"AttachUserPolicy\",\"PutUserPolicy\",\"AttachRolePolicy\",\"PutRolePolicy\",\"UpdateAssumeRolePolicy\") OR eventName=UpdateFunctionCode*) | table _time eventName userIdentity.arn sourceIPAddress errorCode",
+      "fields_used": ["_time", "eventName", "userIdentity.arn", "sourceIPAddress", "errorCode"]
+    },
+    {
+      "question_id": "aws_calls_from_address",
+      "question": "Which identities were used from this address?",
+      "query": "index=* sourcetype=aws:cloudtrail earliest=<start_epoch> latest=<end_epoch> sourceIPAddress=\"<ip>\" | stats count by userIdentity.arn userIdentity.accessKeyId eventName",
+      "fields_used": ["sourceIPAddress", "userIdentity.arn", "userIdentity.accessKeyId", "eventName"]
+    }
+  ]
+}

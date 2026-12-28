@@ -27,12 +27,31 @@ from __future__ import annotations
 
 import copy
 import fnmatch
+import importlib.util
 import ipaddress
 import json
 import re
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+
+def _load_products():
+    alias = "first_moves_products"
+    if alias in sys.modules:
+        return sys.modules[alias]
+    path = Path(__file__).resolve().parent / "products.py"
+    spec = importlib.util.spec_from_file_location(alias, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[alias] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+productlib = _load_products()
 
 PACK_FILES = ("tools.json", "systems.json", "contacts.json", "rules.json")
 OBSERVATION_FILE = "observation_constraints.json"
@@ -59,6 +78,11 @@ CHECK_SOURCES = {
     "host": "host_internal",
     "identity": "identity_confirmed",
     "network": "network_observed",
+}
+RESULT_SOURCES = {
+    "host": "the machine's own process, file or sensor records",
+    "identity": "login, admin or cloud activity logs",
+    "network": "firewall, VPN, web access or database logs",
 }
 TEMPO = ("consistent_with_automation", "not_consistent", "unknown")
 VERDICTS = ("intrusion", "attack_attempt", "not_hostile", "unclear")
@@ -105,9 +129,8 @@ INTAKE_QUESTIONS = [
 ]
 
 HANDOFF_DEFAULT = (
-    "Run the check, then paste what you found with 'result --from host' (or "
-    "identity, network: where the evidence came from); the next card "
-    "builds on this one. Open a case in the SOC assistant with this card as context."
+    "Run the check, then paste what you found with 'result', as part 2 shows; "
+    "the next card builds on this one. Open a case in the SOC assistant with this card as context."
 )
 
 _RELEASE_ACTION = re.compile(
@@ -131,6 +154,19 @@ _LOCKOUT_ADVICE = re.compile(
     r"(?=[^.;]{0,60}(?:\b(?:accounts?|users?|logins?)\b|admin))"
     r"|\bremove\s+(?:the\s+)?(?:[\w.@-]+\s+)?(?:accounts?|users?|logins?)\b",
     re.I,
+)
+# Taking an application offline is not a person's lockout, unless an account follows.
+_APP_OBJECT = re.compile(
+    r"\b(?:disable|delete|lock|suspend|deactivate)\s+"
+    r"(?:(?:the|this|that|both|these|its|an?)\s+)?(?:[\w-]+\s+)?"
+    r"(?:apps?|applications?|service principals?)\b"
+    r"(?!['\u2019]|\s+(?:admin|accounts?\b|users?\b|logins?\b))"
+    r"(?![^.;]{0,60}(?:,|\band\b|\bor\b)\s+(?:(?:the|its|all|any)\s+)?"
+    r"(?:[\w.@-]+\s+)?(?:accounts?|users?|logins?|admins?)\b)",
+    re.I,
+)
+_ATTACKER_MADE = re.compile(
+    r"\battacker[- ](?:added|created|made)\s+(?:accounts?|users?|logins?)\b", re.I
 )
 _LOCKOUT_STEP = re.compile(r"^\W*(?:lock|disable|delete|suspend|remove)\b(?!\s+only\b)", re.I)
 _ALERT_TIME = re.compile(
@@ -161,6 +197,7 @@ def load_pack(pack_dir: Path) -> dict[str, Any]:
         if not path.is_file():
             raise PackError(f"pack file missing: {path}")
         pack[name.removesuffix(".json")] = _read_json(path)
+    productlib.resolve(pack, pack_dir)
     policy = dict(POLICY_DEFAULTS)
     policy_path = pack_dir / "policy.json"
     if policy_path.is_file():
@@ -314,8 +351,48 @@ def tool_fields(tool: dict[str, Any]) -> set[str]:
     return {f for table in tool.get("tables", []) for f in table.get("fields", [])}
 
 
-def compact_pack_text(pack: dict[str, Any]) -> str:
-    """The pack as the model sees it: no _about notes, no indentation."""
+def tools_in_play(
+    pack: dict[str, Any], text: str, prior_card: dict[str, Any] | None = None
+) -> list[str] | None:
+    """The query tools that cover the systems in this evidence; None if unknown."""
+    sids = [sid for sid, _ in find_hosts(text, pack)]
+    prior = prior_card.get("system_id") if isinstance(prior_card, dict) else None
+    if isinstance(prior, str):
+        sids.append(prior)
+    obj = _json_alert(text)
+    labels = _source_labels(text, obj)
+    labels += [
+        str(v) for d in _dicts(obj) for k, v in d.items() if _key(k) == "table"
+    ]
+    return productlib.tools_for(pack, list(dict.fromkeys(sids)), "\n".join(labels))
+
+
+def compact_pack_text(
+    pack: dict[str, Any],
+    tool_ids: list[str] | None = None,
+    window: dict[str, str] | None = None,
+) -> str:
+    """The pack as the model sees it: no _about notes, no indentation.
+
+    With tool_ids, only those tools go in full and the rest by name, and a rule's
+    check is written for the product that covers the system.
+    """
+    by_id = query_tools_by_id(pack)
+    chosen = [by_id[t] for t in tool_ids] if tool_ids else list(by_id.values())
+    tools = dict(pack["tools"], query_tools=productlib.for_model(chosen, window or {}))
+    rest = [t for t in by_id if tool_ids and t not in tool_ids]
+    if rest:
+        tools["other_query_tools_for_other_systems"] = rest
+    rows = []
+    for rule in pack["rules"].get("rows", []):
+        check = rule.get("fastest_check") or {}
+        local = productlib.localise_check(check, pack, tool_ids)
+        shown = {k: v for k, v in local.items() if k != "question_id"}
+        shown["pseudo_query"] = productlib.fill(
+            shown.get("pseudo_query") or "", window or {}
+        )
+        rows.append(dict(rule, fastest_check=shown))
+    seen = dict(pack, tools=tools, rules=dict(pack["rules"], rows=rows))
 
     def strip(obj: Any) -> Any:
         if isinstance(obj, dict):
@@ -327,14 +404,14 @@ def compact_pack_text(pack: dict[str, Any]) -> str:
     parts = []
     for name in ("systems", "rules", "tools", "contacts", "policy"):
         parts.append(
-            f"## {name}\n{json.dumps(strip(pack[name]), separators=(',', ':'))}"
+            f"## {name}\n{json.dumps(strip(seen[name]), separators=(',', ':'))}"
         )
     return "\n\n".join(parts)
 
 
-def check_pack(pack: dict[str, Any]) -> list[str]:
+def check_pack(pack: dict[str, Any], now: datetime | None = None) -> list[str]:
     """Gaps an organisation should close before an incident."""
-    gaps: list[str] = []
+    gaps: list[str] = productlib.check(pack, now or datetime.now(UTC))
     acts = actions(pack)
     tools = query_tools_by_id(pack)
     systems = systems_by_id(pack)
@@ -482,7 +559,11 @@ def check_pack(pack: dict[str, Any]) -> list[str]:
         if tid and tid not in tools:
             gaps.append(f"rule {rid}: check tool {tid} is not in query_tools")
         elif tid:
-            unknown = set(check.get("fields_used", [])) - tool_fields(tools[tid])
+            unknown = {
+                f
+                for f in check.get("fields_used", [])
+                if not productlib.known_field(tools[tid], f)
+            }
             if unknown:
                 gaps.append(
                     f"rule {rid}: fields not known for {tid}: {', '.join(sorted(unknown))}"
@@ -1146,7 +1227,13 @@ def fallback_card(
                 else "No pack rule matched the alert text"
             ),
         },
-        "fastest_check": _check_from_rule(rule, host, pack) if rule else None,
+        "fastest_check": (
+            _check_from_rule(
+                rule, host, pack, route_text, tools_in_play(pack, route_text)
+            )
+            if rule
+            else None
+        ),
         "containment": _rule_actions(rule, sid, host, pack) if rule else [],
         "next_moves": _next_moves_from_map(sid, pack),
         "tempo": {
@@ -1177,12 +1264,32 @@ def _rule_actions(
 
 
 def _check_from_rule(
-    rule: dict[str, Any], host: str | None = None, pack: dict[str, Any] | None = None
+    rule: dict[str, Any],
+    host: str | None = None,
+    pack: dict[str, Any] | None = None,
+    text: str = "",
+    tool_ids: list[str] | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     fc = rule.get("fastest_check") or {}
-    query = fc.get("pseudo_query", "")
-    if host:
-        query = query.replace("<host>", host)
+    if pack:
+        fc = productlib.localise_check(fc, pack, tool_ids)
+    facts = parse_alert(text, pack) if pack and text else {}
+    only = {
+        key: found[0] if len(found) == 1 else None
+        for key, found in (
+            ("account", facts.get("accounts", [])),
+            ("ip", facts.get("src_ips", [])),
+        )
+    }
+    query = productlib.fill(
+        fc.get("pseudo_query", ""),
+        {
+            "host": host,
+            **only,
+            **productlib.search_window(text, now or datetime.now(UTC)),
+        },
+    )
     label = rule.get("action_id") or "the rule's action"
     if pack and rule.get("action_id") in actions(pack):
         label = actions(pack)[rule["action_id"]].get("label", label)
@@ -1698,6 +1805,18 @@ def _credential_check(
     return out
 
 
+def _locks_out(text: str, pack: dict[str, Any]) -> bool:
+    """Wording that takes a person's or admin account away."""
+    for entry in pack["systems"].get("protected", []):
+        name = str(entry.get("match") or "")
+        if entry.get("kind") == "application" and name:
+            text = re.sub(
+                rf"(?<![\w.-]){re.escape(name)}(?![\w-])", "the app", text, flags=re.I
+            )
+    text = _ATTACKER_MADE.sub("attacker items", text)
+    return bool(_LOCKOUT_ADVICE.search(_APP_OBJECT.sub("contain the app", text)))
+
+
 def validate_card(
     card: dict[str, Any],
     alert_text: str,
@@ -1814,10 +1933,18 @@ def validate_card(
     model_wanted_contain = decision.get("value") == "contain_now"
 
     # Fastest check.
+    in_play = tools_in_play(pack, evidence_text, prior_card)
     fc = card.get("fastest_check")
     if not fc and rule:
-        fc = _check_from_rule(rule, card.get("host"), pack)
+        fc = _check_from_rule(
+            rule, card.get("host"), pack, evidence_text, in_play, now
+        )
     if isinstance(fc, dict):
+        if isinstance(fc.get("query"), str):
+            fc["query"] = productlib.fill(
+                fc["query"],
+                productlib.search_window(evidence_text, now or datetime.now(UTC)),
+            )
         late = lookback_note(
             str(fc.get("query") or ""), alert_text, now or datetime.now(UTC)
         )
@@ -1833,7 +1960,19 @@ def validate_card(
             fc["tool_note"] = f"tool '{tid}' is {NOT_IN_PREP}"
             notes.append(f"check tool '{tid}' is {NOT_IN_PREP}")
         elif tid:
-            unknown = sorted(set(fc.get("fields_used") or []) - tool_fields(tools[tid]))
+            used = [f for f in fc.get("fields_used") or [] if isinstance(f, str)]
+            unknown = sorted(
+                {f for f in used if not productlib.known_field(tools[tid], f)}
+            )
+            fc["schema_note"] = productlib.schema_note(
+                tools[tid], used, now or datetime.now(UTC)
+            )
+            if sid and in_play and tid not in in_play:
+                fc["tool_note"] = (
+                    f"the pack does not list {tid} for {sid}; it lists "
+                    f"{', '.join(systems[sid].get('query_tools') or in_play)}"
+                )
+                notes.append(f"check tool '{tid}' is not listed for {sid}")
             if unknown:
                 fc["field_note"] = f"fields {NOT_IN_PREP}: {', '.join(unknown)}"
                 notes.append(
@@ -2437,6 +2576,8 @@ def validate_card(
                 "Leave containment as it is; paste the result for the next branch"
             )
 
+        fc["result_from"] = productlib.result_from(fc, pack, card.get("system_id"))
+
     tempo = card.get("tempo") or {}
     if tempo.get("assessment") not in TEMPO:
         tempo["assessment"] = "unknown"
@@ -2448,7 +2589,7 @@ def validate_card(
     if isinstance(fc, dict):
         advice += [str(fc.get(k) or "") for k in ("if_positive", "if_negative")]
         advice.append(str(fc.get("threshold") or ""))
-    if any(_LOCKOUT_ADVICE.search(text) for text in advice):
+    if any(_locks_out(text, pack) for text in advice):
         card["lockout_note"] = (
             "This card's wording says to disable, lock or delete an account. Do that "
             "only to one the attacker created. Otherwise keep it, change its password "
@@ -2639,6 +2780,8 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         )
         for line in str(fc.get("query", "")).splitlines() or [""]:
             out.append(f"     {line}")
+        if fc.get("schema_note"):
+            out.append(f"   Fields: {fc['schema_note']}")
         seen = fc.get("observation")
         if seen:
             mark = "! " if seen["state"] in ("too_early", "logging_off") else ""
@@ -2655,8 +2798,17 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
                 out.append(f"   ! {fc[k]}")
         if fc.get("then"):
             out.append(f"   After that: {fc['then']}")
-        out.append("   Then paste what you found with: result --from host")
-        out.append("   (or --from identity, --from network: where the evidence came from)")
+        source = fc.get("result_from")
+        if source in RESULT_SOURCES:
+            out.append(f"   Then paste what you found with: result --from {source}")
+            out.append(
+                f"   (this check reads {RESULT_SOURCES[source]}; if yours came from "
+                "elsewhere, say host, identity or network)"
+            )
+        else:
+            out.append("   Then paste what you found with: result --from <who recorded it>")
+            out += [f"     {k}: {v}" for k, v in RESULT_SOURCES.items()]
+            out.append("     Not sure: network, it claims less")
 
     out.append("")
     out.append("3. CONTAIN NOW" if card.get("containment") else "3. CONTAINMENT")

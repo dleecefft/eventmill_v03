@@ -15,6 +15,7 @@
       "match_keywords": ["shell execution", "web shell", "webshell", "php-fpm", "spawned shell", "sh -c", "/bin/sh", "suspicious shell", "w3wp", "uname", "whoami"],
       "action_id": "edr_isolate_host",
       "fastest_check": {
+        "question_id": "web_runtime_commands",
         "purpose": "clear",
         "question": "How many distinct commands has the web runtime run in the last 30 minutes, and is there a matching change register entry?",
         "tool_id": "defender_xdr",
@@ -35,6 +36,7 @@
       "match_keywords": ["new script", "file created", "web root", "webroot", "upload folder", ".php created", ".jsp created", ".aspx created", "move_uploaded_file"],
       "action_id": "edr_isolate_host",
       "fastest_check": {
+        "question_id": "webroot_new_files",
         "purpose": "clear",
         "question": "Was the file written by a deploy process or by the web runtime?",
         "tool_id": "defender_xdr",
@@ -55,6 +57,7 @@
       "match_keywords": ["credential", "tnsnames.ora", "wp-config.php", ".env", "database.yml", "application.properties", "config file read", ".pgpass"],
       "action_id": "revoke_account",
       "fastest_check": {
+        "question_id": "database_account_activity",
         "purpose": "confirm",
         "question": "Since an hour ago, what did the application's database account do, and which other accounts were tried from the application server?",
         "tool_id": "oracle_audit",
@@ -75,6 +78,7 @@
       "match_keywords": ["config read", "sensitive file access", "file read"],
       "action_id": "edr_isolate_host",
       "fastest_check": {
+        "question_id": "web_runtime_commands",
         "purpose": "confirm",
         "question": "Is the same web runtime running a burst of commands?",
         "tool_id": "defender_xdr",
@@ -95,6 +99,7 @@
       "match_keywords": ["password spray", "brute force", "failed sign-in", "failed login", "multiple failed", "kerbrute", "4771", "4625"],
       "action_id": "revoke_account",
       "fastest_check": {
+        "question_id": "signins_by_account",
         "purpose": "confirm",
         "question": "Did any targeted account succeed after the failures, or answer an MFA prompt after a pause?",
         "tool_id": null,
@@ -115,6 +120,7 @@
       "match_keywords": ["scan", "fuzz", "ffuf", "nuclei", "katana", "dirsearch", "probe", "404 burst", "user agent", "user-agent", "claude-user", "sqlmap"],
       "action_id": "block_source_ip",
       "fastest_check": {
+        "question_id": "web_probe_hits",
         "purpose": "confirm",
         "question": "Did any probe get a 200 on a non-public path, or did the web runtime spawn a process during the burst?",
         "tool_id": "nginx_access_logs",
@@ -135,6 +141,7 @@
       "match_keywords": ["indicator", "ioc", "threat intel", "watchlist", "known bad", "reputation"],
       "action_id": "block_source_ip",
       "fastest_check": {
+        "question_id": "outbound_to_address",
         "purpose": "confirm",
         "question": "Is there any host-side activity (process, file, outbound connection) tied to the indicator?",
         "tool_id": "defender_xdr",
@@ -155,6 +162,7 @@
       "match_keywords": ["crontab", "@reboot", ".bashrc", "nohup", "schtasks", "run key", "systemupdate", "beacon", "check_in", "implant", "persistence"],
       "action_id": "edr_isolate_host",
       "fastest_check": {
+        "question_id": "persistence",
         "purpose": "clear",
         "question": "Is the persistence entry part of a known deploy or admin change?",
         "tool_id": "defender_xdr",
@@ -175,6 +183,7 @@
       "match_keywords": ["mfa", "multi-factor", "captcha", "push approved", "impossible travel"],
       "action_id": "revoke_account",
       "fastest_check": {
+        "question_id": "account_actions",
         "purpose": "confirm",
         "question": "Did the account do anything new in the minutes after the success (new app consent, mailbox rule, token use from another source)?",
         "tool_id": null,

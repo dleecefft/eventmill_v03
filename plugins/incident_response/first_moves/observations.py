@@ -215,6 +215,9 @@ def _visibility(
         + (
             ""
             if latest
+            else ". The times in the alert are later than this clock, so its events "
+            "cannot be in the log yet. Check those times"
+            if _event_times(evidence)
             else ". The alert gives no time with a zone, so check whether its own "
             "events are later than that"
         )
@@ -260,15 +263,18 @@ def _path_for(
 
 def _latest_event(text: str, now: datetime) -> datetime | None:
     """The latest time in the evidence that carries a zone and is not in the future."""
+    return max((at for at in _event_times(text) if at <= now), default=None)
+
+
+def _event_times(text: str) -> list[datetime]:
     times = []
     for day, clock, zone in _EVENT_TIME.findall(text):
         try:
             at = datetime.fromisoformat(f"{day}T{clock}{zone}")
         except ValueError:
             continue
-        if at <= now:
-            times.append(at)
-    return max(times, default=None)
+        times.append(at)
+    return times
 
 
 def _clock(at: datetime) -> str:

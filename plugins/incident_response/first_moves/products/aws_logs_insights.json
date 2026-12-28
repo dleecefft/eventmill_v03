@@ -1,0 +1,28 @@
+{
+  "product_id": "aws_logs_insights",
+  "name": "AWS CloudTrail logs in CloudWatch Logs Insights",
+  "vendor": "Amazon Web Services",
+  "kind": "cloud_audit",
+  "query_language": "logs_insights_ql",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["cloudwatch"],
+  "query_notes": "Only works if the trail is set to send to CloudWatch Logs. Pick the log group and time range in the console",
+  "tables": [
+    {
+      "name": "CloudTrail log group",
+      "result_from": "identity",
+      "fields": ["@timestamp", "eventSource", "eventName", "awsRegion", "sourceIPAddress", "userAgent", "errorCode", "userIdentity.arn", "userIdentity.accessKeyId", "requestParameters", "recipientAccountId"],
+      "check": "mentions",
+      "sources": ["https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-examples.md", "https://raw.githubusercontent.com/splunk/security_content/develop/data_sources/aws_cloudtrail_createaccesskey.yml"]
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "aws_identity_activity",
+      "question": "What did this AWS identity do, and from where?",
+      "query": "# Console time range: <start> to <end>\nfields @timestamp, eventSource, eventName, sourceIPAddress, errorCode\n| filter userIdentity.arn like /<account>/\n| sort @timestamp asc\n| limit 500",
+      "fields_used": ["@timestamp", "userIdentity.arn", "eventSource", "eventName", "sourceIPAddress", "errorCode"]
+    }
+  ]
+}

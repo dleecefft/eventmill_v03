@@ -1,0 +1,50 @@
+{
+  "product_id": "syslog_server",
+  "name": "Syslog server, searched as text",
+  "vendor": "Generic",
+  "kind": "device_logs",
+  "query_language": "text_search",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["fortigate", "sshd", "syslog"],
+  "query_notes": "Replace the file names with your own. grep has no time filter: read from <start> to <end>",
+  "tables": [
+    {
+      "name": "FortiGate event log",
+      "result_from": "network",
+      "fields": ["date", "time", "devname", "type", "subtype", "logdesc", "user", "ui", "srcip", "dstip", "action", "status", "profile", "remip", "tunnelip", "msg"],
+      "check": "mentions",
+      "sources": ["https://docs.fortinet.com/document/fortigate/7.6.0/administration-guide/986892/sample-logs-by-log-type"],
+      "unconfirmed": ["devname", "tunnelip"],
+      "notes": "Times are the device's local time unless tz says otherwise"
+    },
+    {
+      "name": "Linux auth log",
+      "fields": ["time", "host", "sshd", "message"],
+      "check": "mentions",
+      "sources": [],
+      "built_in": ["time", "host", "sshd", "message"],
+      "notes": "No fixed fields: search the message text"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "firewall_admin_actions",
+      "question": "What did administrators do on this firewall?",
+      "query": "grep 'devname=\"<host>\"' <firewall log file> | grep 'subtype=\"system\"' | grep 'user='",
+      "fields_used": ["devname", "subtype", "user"]
+    },
+    {
+      "question_id": "vpn_sessions",
+      "question": "Which VPN sessions opened, for whom and from where?",
+      "query": "grep 'devname=\"<host>\"' <firewall log file> | grep 'subtype=\"vpn\"' | grep -E 'remip=|tunnelip='",
+      "fields_used": ["devname", "subtype", "remip", "tunnelip"]
+    },
+    {
+      "question_id": "ssh_logins",
+      "question": "Who logged in over SSH, and from where?",
+      "query": "grep '<host>' <auth log file> | grep sshd | grep -E 'Accepted|Failed'",
+      "fields_used": ["host", "sshd"]
+    }
+  ]
+}

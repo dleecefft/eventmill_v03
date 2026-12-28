@@ -1,0 +1,100 @@
+{
+  "product_id": "defender_xdr",
+  "name": "Microsoft Defender XDR advanced hunting",
+  "vendor": "Microsoft",
+  "kind": "edr",
+  "query_language": "kql",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["defender for endpoint", "defender for identity", "microsoft defender xdr", "mde"],
+  "query_notes": "DeviceName is often the full domain name, so match it with startswith",
+  "tables": [
+    {
+      "name": "DeviceProcessEvents",
+      "result_from": "host",
+      "fields": ["Timestamp", "DeviceName", "AccountName", "FileName", "ProcessCommandLine", "InitiatingProcessFileName", "InitiatingProcessAccountName", "InitiatingProcessCommandLine"],
+      "more_fields": ["DeviceId", "ActionType", "FolderPath", "SHA1", "SHA256", "MD5", "FileSize", "ProcessVersionInfoCompanyName", "ProcessVersionInfoProductName", "ProcessVersionInfoProductVersion", "ProcessVersionInfoInternalFileName", "ProcessVersionInfoOriginalFileName", "ProcessVersionInfoFileDescription", "ProcessId", "ProcessIntegrityLevel", "ProcessTokenElevation", "ProcessCreationTime", "AccountDomain", "AccountSid", "AccountUpn", "AccountObjectId", "LogonId", "InitiatingProcessAccountDomain", "InitiatingProcessAccountSid", "InitiatingProcessAccountUpn", "InitiatingProcessAccountObjectId", "InitiatingProcessLogonId", "InitiatingProcessIntegrityLevel", "InitiatingProcessTokenElevation", "InitiatingProcessSHA1", "InitiatingProcessSHA256", "InitiatingProcessMD5", "InitiatingProcessFileSize", "InitiatingProcessVersionInfoCompanyName", "InitiatingProcessVersionInfoProductName", "InitiatingProcessVersionInfoProductVersion", "InitiatingProcessVersionInfoInternalFileName", "InitiatingProcessVersionInfoOriginalFileName", "InitiatingProcessVersionInfoFileDescription", "InitiatingProcessId", "InitiatingProcessCreationTime", "InitiatingProcessFolderPath", "InitiatingProcessParentId", "InitiatingProcessParentFileName", "InitiatingProcessParentCreationTime", "InitiatingProcessSignerType", "InitiatingProcessSignatureStatus", "ReportId", "AppGuardContainerId", "AdditionalFields", "InitiatingProcessSessionId", "IsInitiatingProcessRemoteSession", "InitiatingProcessRemoteSessionDeviceName", "InitiatingProcessRemoteSessionIP", "CreatedProcessSessionId", "IsProcessRemoteSession", "ProcessRemoteSessionDeviceName", "ProcessRemoteSessionIP", "ProcessUniqueId", "InitiatingProcessUniqueId", "LogonID"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table"]
+    },
+    {
+      "name": "DeviceFileEvents",
+      "result_from": "host",
+      "fields": ["Timestamp", "DeviceName", "ActionType", "FileName", "FolderPath", "InitiatingProcessFileName", "InitiatingProcessAccountName"],
+      "more_fields": ["DeviceId", "SHA1", "SHA256", "MD5", "FileOriginUrl", "FileOriginReferrerUrl", "FileOriginIP", "PreviousFolderPath", "PreviousFileName", "FileSize", "InitiatingProcessAccountDomain", "InitiatingProcessAccountSid", "InitiatingProcessAccountUpn", "InitiatingProcessAccountObjectId", "InitiatingProcessMD5", "InitiatingProcessSHA1", "InitiatingProcessSHA256", "InitiatingProcessFolderPath", "InitiatingProcessFileSize", "InitiatingProcessVersionInfoCompanyName", "InitiatingProcessVersionInfoProductName", "InitiatingProcessVersionInfoProductVersion", "InitiatingProcessVersionInfoInternalFileName", "InitiatingProcessVersionInfoOriginalFileName", "InitiatingProcessVersionInfoFileDescription", "InitiatingProcessId", "InitiatingProcessCommandLine", "InitiatingProcessCreationTime", "InitiatingProcessIntegrityLevel", "InitiatingProcessTokenElevation", "InitiatingProcessParentId", "InitiatingProcessParentFileName", "InitiatingProcessParentCreationTime", "RequestProtocol", "RequestSourceIP", "RequestSourcePort", "RequestAccountName", "RequestAccountDomain", "RequestAccountSid", "ShareName", "SensitivityLabel", "SensitivitySubLabel", "IsAzureInfoProtectionApplied", "ReportId", "AppGuardContainerId", "AdditionalFields", "InitiatingProcessSessionId", "IsInitiatingProcessRemoteSession", "InitiatingProcessRemoteSessionDeviceName", "InitiatingProcessRemoteSessionIP", "InitiatingProcessUniqueId", "LogonID"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table"]
+    },
+    {
+      "name": "DeviceNetworkEvents",
+      "result_from": "host",
+      "fields": ["Timestamp", "DeviceName", "ActionType", "RemoteIP", "RemotePort", "RemoteUrl", "LocalPort", "InitiatingProcessFileName", "InitiatingProcessAccountName"],
+      "more_fields": ["DeviceId", "LocalIP", "Protocol", "LocalIPType", "RemoteIPType", "InitiatingProcessSHA1", "InitiatingProcessSHA256", "InitiatingProcessMD5", "InitiatingProcessFileSize", "InitiatingProcessVersionInfoCompanyName", "InitiatingProcessVersionInfoProductName", "InitiatingProcessVersionInfoProductVersion", "InitiatingProcessVersionInfoInternalFileName", "InitiatingProcessVersionInfoOriginalFileName", "InitiatingProcessVersionInfoFileDescription", "InitiatingProcessId", "InitiatingProcessCommandLine", "InitiatingProcessCreationTime", "InitiatingProcessFolderPath", "InitiatingProcessParentFileName", "InitiatingProcessParentId", "InitiatingProcessParentCreationTime", "InitiatingProcessAccountDomain", "InitiatingProcessAccountSid", "InitiatingProcessAccountUpn", "InitiatingProcessAccountObjectId", "InitiatingProcessIntegrityLevel", "InitiatingProcessTokenElevation", "ReportId", "AppGuardContainerId", "AdditionalFields", "InitiatingProcessSessionId", "IsInitiatingProcessRemoteSession", "InitiatingProcessRemoteSessionDeviceName", "InitiatingProcessRemoteSessionIP", "InitiatingProcessUniqueId", "LogonID"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table"]
+    },
+    {
+      "name": "DeviceLogonEvents",
+      "result_from": "host",
+      "fields": ["Timestamp", "DeviceName", "ActionType", "LogonType", "AccountName", "AccountDomain", "RemoteIP", "RemoteDeviceName"],
+      "more_fields": ["DeviceId", "AccountSid", "Protocol", "FailureReason", "IsLocalAdmin", "LogonId", "RemoteIPType", "RemotePort", "InitiatingProcessAccountDomain", "InitiatingProcessAccountName", "InitiatingProcessAccountSid", "InitiatingProcessAccountUpn", "InitiatingProcessAccountObjectId", "InitiatingProcessIntegrityLevel", "InitiatingProcessTokenElevation", "InitiatingProcessSHA1", "InitiatingProcessSHA256", "InitiatingProcessMD5", "InitiatingProcessFileName", "InitiatingProcessFileSize", "InitiatingProcessVersionInfoCompanyName", "InitiatingProcessVersionInfoProductName", "InitiatingProcessVersionInfoProductVersion", "InitiatingProcessVersionInfoInternalFileName", "InitiatingProcessVersionInfoOriginalFileName", "InitiatingProcessVersionInfoFileDescription", "InitiatingProcessId", "InitiatingProcessCommandLine", "InitiatingProcessCreationTime", "InitiatingProcessFolderPath", "InitiatingProcessParentId", "InitiatingProcessParentFileName", "InitiatingProcessParentCreationTime", "ReportId", "AppGuardContainerId", "AdditionalFields", "InitiatingProcessSessionId", "IsInitiatingProcessRemoteSession", "InitiatingProcessRemoteSessionDeviceName", "InitiatingProcessRemoteSessionIP", "InitiatingProcessUniqueId"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicelogonevents-table"]
+    },
+    {
+      "name": "IdentityDirectoryEvents",
+      "result_from": "identity",
+      "fields": ["Timestamp", "ActionType", "AccountName", "AccountDomain", "DeviceName", "IPAddress", "TargetAccountUpn", "TargetDeviceName", "DestinationDeviceName", "AdditionalFields"],
+      "more_fields": ["Application", "TargetAccountDisplayName", "DestinationIPAddress", "DestinationPort", "Protocol", "AccountUpn", "AccountSid", "AccountObjectId", "AccountDisplayName", "Port", "Location", "ISP", "ReportId"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-identitydirectoryevents-table"],
+      "notes": "Changes and replication seen on domain controllers"
+    },
+    {
+      "name": "IdentityLogonEvents",
+      "result_from": "identity",
+      "fields": ["Timestamp", "ActionType", "LogonType", "Protocol", "AccountName", "AccountDomain", "DeviceName", "IPAddress", "DestinationDeviceName", "FailureReason"],
+      "more_fields": ["Application", "AccountUpn", "AccountSid", "AccountObjectId", "AccountDisplayName", "DeviceType", "OSPlatform", "Port", "DestinationIPAddress", "DestinationPort", "TargetDeviceName", "TargetAccountDisplayName", "Location", "Isp", "ReportId", "AdditionalFields"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-identitylogonevents-table"]
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "web_runtime_commands",
+      "question": "How many distinct commands did the web runtime run?",
+      "query": "DeviceProcessEvents | where Timestamp between (datetime(<start>) .. datetime(<end>)) | where DeviceName startswith '<host>' and InitiatingProcessFileName in~ ('php-fpm','php','httpd','apache2','nginx','java','node','w3wp.exe') | summarize distinct_cmds = dcount(ProcessCommandLine) by bin(Timestamp, 5m)",
+      "fields_used": ["Timestamp", "DeviceName", "InitiatingProcessFileName", "ProcessCommandLine"]
+    },
+    {
+      "question_id": "webroot_new_files",
+      "question": "Which files appeared in web folders, and what wrote them?",
+      "query": "DeviceFileEvents | where Timestamp between (datetime(<start>) .. datetime(<end>)) | where DeviceName startswith '<host>' and ActionType == 'FileCreated' and FolderPath has_any ('/var/www','wwwroot','upload') | project Timestamp, FileName, FolderPath, InitiatingProcessFileName, InitiatingProcessAccountName",
+      "fields_used": ["Timestamp", "DeviceName", "ActionType", "FileName", "FolderPath", "InitiatingProcessFileName", "InitiatingProcessAccountName"]
+    },
+    {
+      "question_id": "persistence",
+      "question": "Was a scheduled job, login key or run key added?",
+      "query": "DeviceProcessEvents | where Timestamp between (datetime(<start>) .. datetime(<end>)) | where DeviceName startswith '<host>' and ProcessCommandLine has_any ('crontab','@reboot','.bashrc','authorized_keys','schtasks','CurrentVersion\\\\Run') | project Timestamp, AccountName, ProcessCommandLine, InitiatingProcessFileName",
+      "fields_used": ["Timestamp", "DeviceName", "AccountName", "ProcessCommandLine", "InitiatingProcessFileName"]
+    },
+    {
+      "question_id": "outbound_to_address",
+      "question": "Which hosts talked to this address?",
+      "query": "DeviceNetworkEvents | where Timestamp between (datetime(<start>) .. datetime(<end>)) | where RemoteIP == '<ip>' | project Timestamp, DeviceName, RemotePort, ActionType, InitiatingProcessFileName",
+      "fields_used": ["Timestamp", "DeviceName", "RemoteIP", "RemotePort", "ActionType", "InitiatingProcessFileName"]
+    },
+    {
+      "question_id": "host_logons",
+      "question": "Who signed in to this host, and from where?",
+      "query": "DeviceLogonEvents | where Timestamp between (datetime(<start>) .. datetime(<end>)) | where DeviceName startswith '<host>' | project Timestamp, ActionType, LogonType, AccountName, RemoteIP, RemoteDeviceName",
+      "fields_used": ["Timestamp", "DeviceName", "ActionType", "LogonType", "AccountName", "RemoteIP", "RemoteDeviceName"]
+    },
+    {
+      "question_id": "directory_replication",
+      "question": "Did an account that is not a domain controller ask for directory replication?",
+      "query": "IdentityDirectoryEvents | where Timestamp between (datetime(<start>) .. datetime(<end>)) | where ActionType has 'replication' | project Timestamp, ActionType, AccountName, DeviceName, IPAddress, DestinationDeviceName",
+      "fields_used": ["Timestamp", "ActionType", "AccountName", "DeviceName", "IPAddress", "DestinationDeviceName"]
+    }
+  ]
+}

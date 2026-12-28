@@ -1,0 +1,41 @@
+{
+  "product_id": "sentinel_aws",
+  "name": "Microsoft Sentinel, Log Analytics: AWS CloudTrail",
+  "vendor": "Microsoft",
+  "kind": "cloud_audit",
+  "query_language": "kql",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["awscloudtrail"],
+  "tables": [
+    {
+      "name": "AWSCloudTrail",
+      "result_from": "identity",
+      "fields": ["TimeGenerated", "EventSource", "EventName", "UserIdentityArn", "UserIdentityUserName", "UserIdentityAccessKeyId", "SourceIpAddress", "UserAgent", "ErrorCode", "RecipientAccountId", "AWSRegion", "RequestParameters", "ResponseElements"],
+      "more_fields": ["AdditionalEventData", "APIVersion", "AwsEventId", "AwsRequestId", "AwsRequestId_", "Category", "CidrIp", "CipherSuite", "ClientProvidedHostHeader", "DestinationPort", "EC2RoleDelivery", "ErrorMessage", "EventTypeName", "EventVersion", "IpProtocol", "ManagementEvent", "OperationName", "ReadOnly", "Resources", "ServiceEventDetails", "SessionCreationDate", "SessionIssuerAccountId", "SessionIssuerArn", "SessionIssuerPrincipalId", "SessionIssuerType", "SessionIssuerUserName", "SessionMfaAuthenticated", "SharedEventId", "SourcePort", "SourceSystem", "TenantId", "TlsVersion", "Type", "UserIdentityAccountId", "UserIdentityInvokedBy", "UserIdentityPrincipalid", "UserIdentityStoreArn", "UserIdentityType", "UserIdentityUserId", "VpcEndpointId"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/awscloudtrail"],
+      "notes": "An empty ErrorCode means the call worked"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "aws_identity_activity",
+      "question": "What did this AWS identity do, and from where?",
+      "query": "AWSCloudTrail | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where UserIdentityArn has '<account>' | summarize Calls=count(), Failed=countif(isnotempty(ErrorCode)), First=min(TimeGenerated) by EventSource, EventName, SourceIpAddress | order by First asc",
+      "fields_used": ["TimeGenerated", "UserIdentityArn", "EventSource", "EventName", "SourceIpAddress", "ErrorCode"]
+    },
+    {
+      "question_id": "aws_new_access",
+      "question": "Were users, keys or permissions added?",
+      "query": "AWSCloudTrail | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where EventName in ('CreateUser','CreateAccessKey','CreateLoginProfile','AttachUserPolicy','PutUserPolicy','AttachRolePolicy','PutRolePolicy','UpdateAssumeRolePolicy') or EventName startswith 'UpdateFunctionCode' | project TimeGenerated, EventName, UserIdentityArn, SourceIpAddress, ErrorCode, RequestParameters | order by TimeGenerated asc",
+      "fields_used": ["TimeGenerated", "EventName", "UserIdentityArn", "SourceIpAddress", "ErrorCode", "RequestParameters"]
+    },
+    {
+      "question_id": "aws_calls_from_address",
+      "question": "Which identities were used from this address?",
+      "query": "AWSCloudTrail | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where SourceIpAddress == '<ip>' | summarize Calls=count() by UserIdentityArn, UserIdentityAccessKeyId, EventName",
+      "fields_used": ["TimeGenerated", "SourceIpAddress", "UserIdentityArn", "UserIdentityAccessKeyId", "EventName"]
+    }
+  ]
+}

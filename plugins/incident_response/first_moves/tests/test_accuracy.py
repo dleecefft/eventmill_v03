@@ -879,6 +879,18 @@ class TestNoLockout:
             ("Remove the netadmin account", True),
             ("Remove Global Administrator from the app", False),
             ("Remove DESKTOP-7Q2K1, and verify with the user", False),
+            ("Disable the app in Entra ID, remove the Global Administrator role", False),
+            ("Disable n8n-m365-connector, confirm another admin exists first", False),
+            ("Disable both apps and remove the attacker's secret", False),
+            ("Remove attacker-added accounts, credentials and consents", False),
+            ("Disable the attacker-created account", False),
+            ("Disable the app and lock the netadmin account", True),
+            ("Disable the app and the netadmin account", True),
+            ("Disable the app admin account", True),
+            ("Disable the application's admin account", True),
+            ("Disable the attacker-created account and the netadmin account", True),
+            ("Disable the Global Administrator account", True),
+            ("Disable the account the attacker used", True),
         ],
     )
     def test_model_wording_that_locks_out_is_flagged(self, pack, text, flagged):

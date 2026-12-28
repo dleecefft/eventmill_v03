@@ -1,45 +1,50 @@
 {
-  "AlertName": "Unusual listener and server-to-server traffic",
-  "Severity": "Medium",
-  "Product": "Microsoft Defender for Endpoint",
-  "TimeGenerated": "2026-12-01T14:18:51Z",
-  "DeviceName": "peer-app-01",
-  "Evidence": [
+  "event_type": "DetectionSummaryEvent",
+  "product": "CrowdStrike Falcon",
+  "DetectName": "Unusual listener and server-to-server traffic",
+  "SeverityName": "Medium",
+  "Timestamp": "2026-12-01T14:18:51Z",
+  "ComputerName": "peer-app-01",
+  "UserName": "www-data",
+  "Tactic": "Command and Control",
+  "Technique": "Proxy",
+  "Events": [
     {
-      "Time": "2026-12-01T14:16:10Z",
-      "DeviceName": "peer-app-02",
-      "ActionType": "ConnectionFailed",
-      "RemoteIP": "203.0.113.90",
+      "Timestamp": "2026-12-01T14:16:10Z",
+      "event_simpleName": "NetworkConnectIP4",
+      "ComputerName": "peer-app-02",
+      "RemoteAddressIP4": "203.0.113.90",
       "RemotePort": 443
     },
     {
-      "Time": "2026-12-01T14:16:18Z",
-      "DeviceName": "etl-01",
-      "ActionType": "ConnectionFailed",
-      "RemoteIP": "203.0.113.90",
+      "Timestamp": "2026-12-01T14:16:18Z",
+      "event_simpleName": "NetworkConnectIP4",
+      "ComputerName": "etl-01",
+      "RemoteAddressIP4": "203.0.113.90",
       "RemotePort": 443
     },
     {
-      "Time": "2026-12-01T14:18:32Z",
-      "DeviceName": "peer-app-01",
-      "ActionType": "ListeningConnectionCreated",
-      "LocalPort": 8443,
-      "InitiatingProcessAccountName": "www-data"
+      "Timestamp": "2026-12-01T14:18:32Z",
+      "event_simpleName": "NetworkListenIP4",
+      "ComputerName": "peer-app-01",
+      "UserName": "www-data",
+      "LocalAddressIP4": "10.20.30.21",
+      "LocalPort": 8443
     },
     {
-      "Time": "2026-12-01T14:18:44Z",
-      "DeviceName": "peer-app-02",
-      "ActionType": "ConnectionSuccess",
-      "RemoteDevice": "peer-app-01",
+      "Timestamp": "2026-12-01T14:18:44Z",
+      "event_simpleName": "NetworkConnectIP4",
+      "ComputerName": "peer-app-02",
+      "RemoteAddressIP4": "10.20.30.21",
       "RemotePort": 8443
     },
     {
-      "Time": "2026-12-01T14:18:49Z",
-      "DeviceName": "etl-01",
-      "ActionType": "ConnectionSuccess",
-      "RemoteDevice": "peer-app-01",
+      "Timestamp": "2026-12-01T14:18:49Z",
+      "event_simpleName": "NetworkConnectIP4",
+      "ComputerName": "etl-01",
+      "RemoteAddressIP4": "10.20.30.21",
       "RemotePort": 8443
     }
   ],
-  "Description": "Two servers without internet access failed to reach an external address, then connected to a new listener on a third server that has it."
+  "Description": "Two servers without internet access tried and failed to reach an external address, then connected to a new listener on a third server that has it (peer-app-01, 10.20.30.21)."
 }

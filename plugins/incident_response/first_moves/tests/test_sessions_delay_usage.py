@@ -138,6 +138,11 @@ class TestDelay:
         got = seen(pack, profile(), event="2026-12-28 11:55:00")
         assert got["state"] == "behind" and "no time with a zone" in got["text"]
 
+    def test_times_still_ahead_are_not_called_missing(self, pack):
+        got = seen(pack, profile(), event="2026-12-28T12:30:00Z")
+        assert got["state"] == "behind" and "later than this clock" in got["text"]
+        assert "no time with a zone" not in got["text"]
+
     @pytest.mark.parametrize(
         ("entries", "state"),
         [

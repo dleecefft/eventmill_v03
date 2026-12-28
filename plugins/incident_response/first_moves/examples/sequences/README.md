@@ -28,6 +28,19 @@ Run it on your own machine; `scripts/` is not in the deployed container.
   like 12/18/2026, which it warns about, and AM/PM times.
 - **No time zone in the record:** it is read and written as UTC.
 
+## Where each sequence is searched
+
+The demo pack assumes these products. Each system in `systems.json` lists its own, so
+nothing needs switching between sequences.
+
+| Sequence | Products assumed |
+|---|---|
+| `cloud_app_to_tenant` | Defender XDR / Sentinel in Log Analytics: Entra sign-ins, audit, Graph, Office 365 |
+| `web_app_to_database` | CrowdStrike Falcon for the servers, Splunk, Oracle audit |
+| `firewall_to_backup_server` | CrowdStrike Falcon, Microsoft Defender and Sentinel, plain syslog |
+| `cloud_key_to_admin` | CloudTrail in Sentinel, in Splunk, or from the AWS command line |
+| `notebook_to_database` | Splunk (CloudTrail, web, Linux logins), PostgreSQL log |
+
 ## Walkthrough: test First Moves with one sequence
 
 This follows `web_app_to_database` from the first alert to the last. The commands and
@@ -77,7 +90,9 @@ log lines in it. It guides the model but is not evidence: a note cannot justify
 isolating a server.
 
 **Why `result` needs `--from`.** It says who recorded the evidence, and that decides
-which actions it can support. Say it every time; it counts for one card only.
+which actions it can support. Say it every time; it counts for one card only. The card
+suggests the value for the log its check reads. If you paste something else, say what
+recorded that.
 
 | Say | When it was recorded by | Can support isolating a host |
 |---|---|---|
@@ -203,8 +218,9 @@ source gives the step but not its timing, or that the step is added; the gap is
 then chosen to fit what the frameworks do.
 
 Hosts, people and counts not listed as reported are invented. Addresses are
-documentation ranges. None of these records is from a real intrusion. Only
-`web_app_to_database` has been run with a model, once.
+documentation ranges. None of these records is from a real intrusion.
+`web_app_to_database` and `cloud_app_to_tenant` have been run with a model, before the
+product records and the CrowdStrike version of the events were added.
 
 ### web_app_to_database (24 minutes)
 

@@ -2,7 +2,7 @@
 
 Purpose: help detection engineering teams decide which responses are safe to automate. The LLM assesses, code authorises, a human is in the middle until results justify otherwise.
 
-Status: Phase 1 built 2026-12-22 (`docs/change_log/2026-12-22-first-moves-accuracy.md`). Lockout warnings added 2026-12-26 (0.3.1). Disruption options added 2026-12-26 (0.3.2). Observation delay capture added 2026-12-28 (0.3.3). `end_sessions`, the delay on the card and model usage added 2026-12-28 (0.3.4). Decisions: ADR 0002, 0003 and 0004. Phases 2 and 3 wait for the operator.
+Status: Phase 1 built 2026-12-22 (`docs/change_log/2026-12-22-first-moves-accuracy.md`). Lockout warnings added 2026-12-26 (0.3.1). Disruption options added 2026-12-26 (0.3.2). Observation delay capture added 2026-12-28 (0.3.3). `end_sessions`, the delay on the card and model usage added 2026-12-28 (0.3.4). Product records and tools per system added 2026-12-28 (0.4.0). Decisions: ADR 0002 to 0006. Phases 2 and 3 wait for the operator.
 
 ## Phase 1: accuracy fixes (no policy setting can switch these off)
 - Resolve every target (system ID, hostname, full domain name, any case) to one system before the protection, permitted-action and peer-group checks.

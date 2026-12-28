@@ -10,6 +10,7 @@
       "Time": "2026-12-16T03:38:05Z",
       "Table": "AADServicePrincipalSignInLogs",
       "ServicePrincipalName": "n8n-m365-connector",
+      "AppId": "00000000-0000-4000-8000-000000000008",
       "IPAddress": "203.0.113.131",
       "ResultType": "0"
     },
@@ -17,9 +18,9 @@
       "Time": "2026-12-16T03:46:20Z",
       "Table": "OfficeActivity",
       "Operation": "MailItemsAccessed",
-      "ServicePrincipalName": "n8n-m365-connector",
-      "Mailboxes": 17
+      "AppId": "00000000-0000-4000-8000-000000000008",
+      "Client_IPAddress": "203.0.113.131"
     }
   ],
-  "Note": "Two of the 17 mailboxes belong to the finance team."
+  "Note": "Reads covered 17 different MailboxOwnerUPN values. Two of the 17 mailboxes belong to the finance team."
 }

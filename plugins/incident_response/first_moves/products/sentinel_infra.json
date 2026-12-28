@@ -1,0 +1,69 @@
+{
+  "product_id": "sentinel_infra",
+  "name": "Microsoft Sentinel, Log Analytics: Windows, syslog and firewall",
+  "vendor": "Microsoft",
+  "kind": "siem_logs",
+  "query_language": "kql",
+  "reviewed": "2026-12-28",
+  "basis": "vendor documentation",
+  "alert_match": ["sentinel"],
+  "query_notes": "How a firewall's own fields land in CommonSecurityLog depends on the device: check Message and AdditionalExtensions if a column is empty",
+  "tables": [
+    {
+      "name": "SecurityEvent",
+      "fields": ["TimeGenerated", "Computer", "EventID", "Activity", "Account", "SubjectUserName", "TargetUserName", "IpAddress", "LogonType", "NewProcessName", "CommandLine", "ParentProcessName", "Properties", "ObjectName"],
+      "more_fields": ["AccessMask", "AccountDomain", "AccountExpires", "AccountName", "AccountSessionIdentifier", "AccountType", "AdditionalInfo", "AdditionalInfo2", "AllowedToDelegateTo", "Attributes", "AuditPolicyChanges", "AuditsDiscarded", "AuthenticationLevel", "AuthenticationPackageName", "AuthenticationProvider", "AuthenticationServer", "AuthenticationService", "AuthenticationType", "AzureDeploymentID", "CACertificateHash", "CalledStationID", "CallerProcessId", "CallerProcessName", "CallingStationID", "CAPublicKeyHash", "CategoryId", "CertificateDatabaseHash", "Channel", "ClassId", "ClassName", "ClientAddress", "ClientIPAddress", "ClientName", "CompatibleIds", "Correlation", "DCDNSName", "DeviceDescription", "DeviceId", "DisplayName", "Disposition", "DomainBehaviorVersion", "DomainName", "DomainPolicyChanged", "DomainSid", "EAPType", "ElevatedToken", "ErrorCode", "EventData", "EventLevelName", "EventRecordId", "EventSourceName", "ExtendedQuarantineState", "FailureReason", "FileHash", "FilePath", "FilePathNoUser", "Filter", "ForceLogoff", "Fqbn", "FullyQualifiedSubjectMachineName", "FullyQualifiedSubjectUserName", "GroupMembership", "HandleId", "HardwareIds", "HomeDirectory", "HomePath", "InterfaceUuid", "IpPort", "KeyLength", "Keywords", "Level", "LmPackageName", "LocationInformation", "LockoutDuration", "LockoutObservationWindow", "LockoutThreshold", "LoggingResult", "LogonGuid", "LogonHours", "LogonID", "LogonProcessName", "LogonTypeName", "MachineAccountQuota", "MachineInventory", "MachineLogon", "ManagementGroupName", "MandatoryLabel", "MaxPasswordAge", "MemberName", "MemberSid", "MinPasswordAge", "MinPasswordLength", "MixedDomainMode", "NASIdentifier", "NASIPv4Address", "NASIPv6Address", "NASPort", "NASPortType", "NetworkPolicyName", "NewDate", "NewMaxUsers", "NewProcessId", "NewRemark", "NewShareFlags", "NewTime", "NewUacValue", "NewValue", "NewValueType", "ObjectServer", "ObjectType", "ObjectValueName", "OemInformation", "OldMaxUsers", "OldRemark", "OldShareFlags", "OldUacValue", "OldValue", "OldValueType", "Opcode", "OperationType", "PackageName", "PasswordHistoryLength", "PasswordLastSet", "PasswordProperties", "PreviousDate", "PreviousTime", "PrimaryGroupId", "PrivateKeyUsageCount", "PrivilegeList", "Process", "ProcessId", "ProcessName", "ProfilePath", "ProtocolSequence", "ProxyPolicyName", "QuarantineHelpURL", "QuarantineSessionID", "QuarantineSessionIdentifier", "QuarantineState", "QuarantineSystemHealthResult", "RelativeTargetName", "RemoteIpAddress", "RemotePort", "Requester", "RequestId", "RestrictedAdminMode", "RowsDeleted", "SamAccountName", "ScriptPath", "SecurityDescriptor", "ServiceAccount", "ServiceFileName", "ServiceName", "ServiceStartType", "ServiceType", "SessionName", "ShareLocalPath", "ShareName", "SidHistory", "SourceComputerId", "SourceSystem", "Status", "StorageAccount", "SubcategoryGuid", "SubcategoryId", "Subject", "SubjectAccount", "SubjectDomainName", "SubjectKeyIdentifier", "SubjectLogonId", "SubjectMachineName", "SubjectMachineSID", "SubjectUserSid", "SubStatus", "SystemProcessId", "SystemThreadId", "SystemUserId", "TableId", "TargetAccount", "TargetDomainName", "TargetInfo", "TargetLinkedLogonId", "TargetLogonGuid", "TargetLogonId", "TargetOutboundDomainName", "TargetOutboundUserName", "TargetServerName", "TargetSid", "TargetUser", "TargetUserSid", "Task", "TemplateContent", "TemplateDSObjectFQDN", "TemplateInternalName", "TemplateOID", "TemplateSchemaVersion", "TemplateVersion", "TenantId", "TokenElevationType", "TransmittedServices", "Type", "UserAccountControl", "UserParameters", "UserPrincipalName", "UserWorkstations", "VendorIds", "Version", "VirtualAccount", "Workstation", "WorkstationName"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/securityevent"]
+    },
+    {
+      "name": "CommonSecurityLog",
+      "result_from": "network",
+      "fields": ["TimeGenerated", "DeviceVendor", "DeviceProduct", "DeviceName", "Activity", "DeviceAction", "SourceUserName", "DestinationUserName", "SourceIP", "DestinationIP", "DestinationPort", "Message", "AdditionalExtensions"],
+      "more_fields": ["ApplicationProtocol", "CollectorHostName", "CommunicationDirection", "Computer", "DestinationDnsDomain", "DestinationHostName", "DestinationMACAddress", "DestinationNTDomain", "DestinationProcessId", "DestinationProcessName", "DestinationServiceName", "DestinationTranslatedAddress", "DestinationTranslatedPort", "DestinationUserID", "DestinationUserPrivileges", "DeviceAddress", "DeviceCustomDate1", "DeviceCustomDate1Label", "DeviceCustomDate2", "DeviceCustomDate2Label", "DeviceCustomFloatingPoint1", "DeviceCustomFloatingPoint1Label", "DeviceCustomFloatingPoint2", "DeviceCustomFloatingPoint2Label", "DeviceCustomFloatingPoint3", "DeviceCustomFloatingPoint3Label", "DeviceCustomFloatingPoint4", "DeviceCustomFloatingPoint4Label", "DeviceCustomIPv6Address1", "DeviceCustomIPv6Address1Label", "DeviceCustomIPv6Address2", "DeviceCustomIPv6Address2Label", "DeviceCustomIPv6Address3", "DeviceCustomIPv6Address3Label", "DeviceCustomIPv6Address4", "DeviceCustomIPv6Address4Label", "DeviceCustomNumber1", "DeviceCustomNumber1Label", "DeviceCustomNumber2", "DeviceCustomNumber2Label", "DeviceCustomNumber3", "DeviceCustomNumber3Label", "DeviceCustomString1", "DeviceCustomString1Label", "DeviceCustomString2", "DeviceCustomString2Label", "DeviceCustomString3", "DeviceCustomString3Label", "DeviceCustomString4", "DeviceCustomString4Label", "DeviceCustomString5", "DeviceCustomString5Label", "DeviceCustomString6", "DeviceCustomString6Label", "DeviceDnsDomain", "DeviceEventCategory", "DeviceEventClassID", "DeviceExternalID", "DeviceFacility", "DeviceInboundInterface", "DeviceMacAddress", "DeviceNtDomain", "DeviceOutboundInterface", "DevicePayloadId", "DeviceTimeZone", "DeviceTranslatedAddress", "DeviceVersion", "EndTime", "EventCount", "EventOutcome", "EventType", "ExternalID", "ExtID", "FieldDeviceCustomNumber1", "FieldDeviceCustomNumber2", "FieldDeviceCustomNumber3", "FileCreateTime", "FileHash", "FileID", "FileModificationTime", "FileName", "FilePath", "FilePermission", "FileSize", "FileType", "FlexDate1", "FlexDate1Label", "FlexNumber1", "FlexNumber1Label", "FlexNumber2", "FlexNumber2Label", "FlexString1", "FlexString1Label", "FlexString2", "FlexString2Label", "IndicatorThreatType", "LogSeverity", "MaliciousIP", "MaliciousIPCountry", "MaliciousIPLatitude", "MaliciousIPLongitude", "OldFileCreateTime", "OldFileHash", "OldFileID", "OldFileModificationTime", "OldFileName", "OldFilePath", "OldFilePermission", "OldFileSize", "OldFileType", "OriginalLogSeverity", "ProcessID", "ProcessName", "Protocol", "Reason", "ReceiptTime", "ReceivedBytes", "RemoteIP", "RemotePort", "ReportReferenceLink", "RequestClientApplication", "RequestContext", "RequestCookies", "RequestMethod", "RequestURL", "SentBytes", "SimplifiedDeviceAction", "SourceDnsDomain", "SourceHostName", "SourceMACAddress", "SourceNTDomain", "SourcePort", "SourceProcessId", "SourceProcessName", "SourceServiceName", "SourceSystem", "SourceTranslatedAddress", "SourceTranslatedPort", "SourceUserID", "SourceUserPrivileges", "StartTime", "TenantId", "ThreatConfidence", "ThreatDescription", "ThreatSeverity", "Type"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/commonsecuritylog"],
+      "notes": "Firewalls and other devices that send CEF"
+    },
+    {
+      "name": "Syslog",
+      "fields": ["TimeGenerated", "Computer", "HostName", "HostIP", "Facility", "SeverityLevel", "ProcessName", "SyslogMessage"],
+      "more_fields": ["CollectorHostName", "EventTime", "ProcessID", "SourceSystem", "Type"],
+      "check": "columns",
+      "sources": ["https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/syslog"],
+      "notes": "Plain syslog: search inside SyslogMessage"
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "firewall_admin_actions",
+      "question": "What did administrators do on this firewall?",
+      "query": "CommonSecurityLog | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where DeviceVendor == 'Fortinet' and DeviceName =~ '<host>' | project TimeGenerated, Activity, DeviceAction, SourceUserName, DestinationUserName, SourceIP, Message | order by TimeGenerated asc",
+      "fields_used": ["TimeGenerated", "DeviceVendor", "DeviceName", "Activity", "DeviceAction", "SourceUserName", "DestinationUserName", "SourceIP", "Message"]
+    },
+    {
+      "question_id": "connections_from_address",
+      "question": "What did this address reach?",
+      "query": "CommonSecurityLog | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where SourceIP == '<ip>' | summarize Connections=count() by DestinationIP, DestinationPort, DeviceAction",
+      "fields_used": ["TimeGenerated", "SourceIP", "DestinationIP", "DestinationPort", "DeviceAction"]
+    },
+    {
+      "question_id": "host_logons",
+      "question": "Who signed in to this Windows host, and from where?",
+      "query": "SecurityEvent | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where Computer startswith '<host>' and EventID in (4624, 4625, 4648) | project TimeGenerated, EventID, LogonType, TargetUserName, IpAddress",
+      "fields_used": ["TimeGenerated", "Computer", "EventID", "LogonType", "TargetUserName", "IpAddress"]
+    },
+    {
+      "question_id": "directory_replication",
+      "question": "Which accounts asked a domain controller for replication?",
+      "query": "SecurityEvent | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where EventID == 4662 and Properties has_any ('1131f6aa-9c07-11d1-f79f-00c04fc2dcd2','1131f6ad-9c07-11d1-f79f-00c04fc2dcd2') and SubjectUserName !endswith '$' | project TimeGenerated, Computer, SubjectUserName, ObjectName",
+      "fields_used": ["TimeGenerated", "Computer", "EventID", "SubjectUserName", "Properties", "ObjectName"]
+    },
+    {
+      "question_id": "syslog_from_host",
+      "question": "What did this device log?",
+      "query": "Syslog | where TimeGenerated between (datetime(<start>) .. datetime(<end>)) | where Computer startswith '<host>' or HostName startswith '<host>' | project TimeGenerated, ProcessName, SeverityLevel, SyslogMessage",
+      "fields_used": ["TimeGenerated", "Computer", "HostName", "ProcessName", "SeverityLevel", "SyslogMessage"]
+    }
+  ]
+}

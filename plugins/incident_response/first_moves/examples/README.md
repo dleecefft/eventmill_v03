@@ -90,8 +90,8 @@ What the IIS2Bleed runs showed:
   newer than what these models know, so the card is a generic probe card. Put such knowledge in with
   `--note`, or in the pack.
 - Two of the three ran the check in `nginx_access_logs` against an IIS host.
-  The pack does not say which systems a tool covers, so the validator cannot
-  catch that yet.
+  The pack did not say which systems a tool covers, so the validator could not
+  catch it. Since v0.4 each system lists its `query_tools` and the card warns.
 
 Validator fixes these runs prompted:
 

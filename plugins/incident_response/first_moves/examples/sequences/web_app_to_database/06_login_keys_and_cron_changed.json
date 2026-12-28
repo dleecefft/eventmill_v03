@@ -1,29 +1,37 @@
 {
-  "AlertName": "Suspicious change to SSH authorized keys and scheduled jobs",
-  "Severity": "High",
-  "Product": "Microsoft Defender for Endpoint",
-  "TimeGenerated": "2026-12-01T14:24:33Z",
-  "DeviceName": "etl-01",
-  "Evidence": [
+  "event_type": "DetectionSummaryEvent",
+  "product": "CrowdStrike Falcon",
+  "DetectName": "Suspicious change to SSH authorized keys and scheduled jobs",
+  "SeverityName": "High",
+  "Timestamp": "2026-12-01T14:24:33Z",
+  "ComputerName": "etl-01",
+  "UserName": "tomcat",
+  "Tactic": "Persistence",
+  "Technique": "SSH Authorized Keys",
+  "Events": [
     {
-      "Time": "2026-12-01T14:22:40Z",
-      "DeviceName": "etl-01",
-      "Account": "tomcat",
-      "ProcessCommandLine": "sudo -n -l"
+      "Timestamp": "2026-12-01T14:22:40Z",
+      "event_simpleName": "ProcessRollup2",
+      "ComputerName": "etl-01",
+      "UserName": "tomcat",
+      "ParentBaseFileName": "java",
+      "CommandLine": "sudo -n -l"
     },
     {
-      "Time": "2026-12-01T14:24:05Z",
-      "DeviceName": "etl-01",
-      "Account": "tomcat",
-      "ActionType": "FileModified",
-      "FolderPath": "/home/tomcat/.ssh/authorized_keys"
+      "Timestamp": "2026-12-01T14:24:05Z",
+      "event_simpleName": "ProcessRollup2",
+      "ComputerName": "etl-01",
+      "UserName": "tomcat",
+      "ParentBaseFileName": "java",
+      "CommandLine": "sh -c echo '[key removed by sensor]' >> /home/tomcat/.ssh/authorized_keys"
     },
     {
-      "Time": "2026-12-01T14:24:31Z",
-      "DeviceName": "etl-01",
-      "Account": "tomcat",
-      "ActionType": "FileModified",
-      "FolderPath": "/var/spool/cron/crontabs/tomcat"
+      "Timestamp": "2026-12-01T14:24:31Z",
+      "event_simpleName": "ProcessRollup2",
+      "ComputerName": "etl-01",
+      "UserName": "tomcat",
+      "ParentBaseFileName": "java",
+      "CommandLine": "sh -c (crontab -l; echo '[job removed by sensor]') | crontab -"
     }
   ],
   "Description": "A service account gained a new SSH key and a new scheduled job within 26 seconds."

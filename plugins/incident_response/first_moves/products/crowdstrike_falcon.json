@@ -1,0 +1,92 @@
+{
+  "product_id": "crowdstrike_falcon",
+  "name": "CrowdStrike Falcon Event Search",
+  "vendor": "CrowdStrike",
+  "kind": "edr",
+  "query_language": "cql",
+  "reviewed": "2026-12-28",
+  "basis": "public CrowdStrike examples and third-party samples from Sekoia (the full reference needs a login)",
+  "alert_match": ["crowdstrike", "falcon"],
+  "query_notes": "CQL, also called LogScale. Set the time range in the console, not in the query. If ComputerName is empty, search by aid",
+  "tables": [
+    {
+      "name": "ProcessRollup2",
+      "result_from": "host",
+      "fields": ["@timestamp", "aid", "ComputerName", "UserName", "ParentBaseFileName", "ImageFileName", "CommandLine", "SHA256HashData", "TargetProcessId"],
+      "more_fields": ["ParentProcessId", "ContextTimeStamp", "ProcessStartTime", "RawProcessId", "FileName", "event_platform"],
+      "check": "mentions",
+      "sources": ["https://github.com/CrowdStrike/logscale-community-content/wiki/FLTR-Hunting-and-Investigations", "https://github.com/CrowdStrike/logscale-community-content/wiki/LogScale-Query-Building-Blocks", "https://docs.sekoia.io/integration/categories/endpoint/crowdstrike_falcon_telemetry/"],
+      "notes": "One row for each process started"
+    },
+    {
+      "name": "NetworkConnectIP4",
+      "result_from": "host",
+      "fields": ["@timestamp", "aid", "ComputerName", "RemoteAddressIP4", "RemotePort", "LocalAddressIP4", "LocalPort", "ContextProcessId"],
+      "more_fields": ["ConnectionDirection", "Protocol", "ContextTimeStamp"],
+      "check": "mentions",
+      "sources": ["https://github.com/CrowdStrike/logscale-community-content/wiki/FLTR-Hunting-and-Investigations", "https://github.com/CrowdStrike/logscale-community-content/wiki/LogScale-Query-Building-Blocks", "https://docs.sekoia.io/integration/categories/endpoint/crowdstrike_falcon_telemetry/"],
+      "notes": "Outbound connections. ContextProcessId joins to TargetProcessId in ProcessRollup2"
+    },
+    {
+      "name": "NetworkListenIP4",
+      "result_from": "host",
+      "fields": ["@timestamp", "aid", "ComputerName", "LocalAddressIP4", "LocalPort", "ContextProcessId"],
+      "check": "mentions",
+      "sources": ["https://github.com/CrowdStrike/logscale-community-content/wiki/FLTR-Hunting-and-Investigations", "https://github.com/CrowdStrike/logscale-community-content/wiki/LogScale-Query-Building-Blocks", "https://docs.sekoia.io/integration/categories/endpoint/crowdstrike_falcon_telemetry/"],
+      "notes": "New listening ports"
+    },
+    {
+      "name": "NewScriptWritten",
+      "result_from": "host",
+      "fields": ["@timestamp", "aid", "ComputerName", "FileName", "FilePath", "ContextBaseFileName"],
+      "check": "mentions",
+      "sources": ["https://www.crowdstrike.com/en-us/blog/advanced-web-shell-detection-and-prevention/", "https://github.com/CrowdStrike/logscale-community-content/wiki/FLTR-Hunting-and-Investigations", "https://github.com/CrowdStrike/logscale-community-content/wiki/LogScale-Query-Building-Blocks", "https://docs.sekoia.io/integration/categories/endpoint/crowdstrike_falcon_telemetry/"],
+      "notes": "Scripts written to disk; ContextBaseFileName is the process that wrote it"
+    },
+    {
+      "name": "UserLogon",
+      "result_from": "host",
+      "fields": ["@timestamp", "aid", "ComputerName", "UserName", "LogonType", "RemoteAddressIP4"],
+      "check": "mentions",
+      "sources": ["https://github.com/CrowdStrike/logscale-community-content/wiki/FLTR-Hunting-and-Investigations", "https://github.com/CrowdStrike/logscale-community-content/wiki/LogScale-Query-Building-Blocks", "https://docs.sekoia.io/integration/categories/endpoint/crowdstrike_falcon_telemetry/"]
+    }
+  ],
+  "examples": [
+    {
+      "question_id": "web_runtime_commands",
+      "question": "How many distinct commands did the web runtime run?",
+      "query": "// Console time range: <start> to <end>\n#event_simpleName=ProcessRollup2 ComputerName=/^<host>/i ParentBaseFileName=/^(php|httpd|apache2|nginx|java|node|w3wp)/i\n| bucket(span=5min, function=[count(CommandLine, distinct=true, as=distinct_cmds), collect([CommandLine])])",
+      "fields_used": ["ComputerName", "ParentBaseFileName", "CommandLine"]
+    },
+    {
+      "question_id": "webroot_new_files",
+      "question": "Which scripts appeared in web folders, and what wrote them?",
+      "query": "// Console time range: <start> to <end>\n#event_simpleName=NewScriptWritten ComputerName=/^<host>/i FilePath=/www|upload/i\n| table([@timestamp, ComputerName, ContextBaseFileName, FilePath, FileName])",
+      "fields_used": ["@timestamp", "ComputerName", "ContextBaseFileName", "FilePath", "FileName"]
+    },
+    {
+      "question_id": "persistence",
+      "question": "Was a scheduled job, login key or run key added?",
+      "query": "// Console time range: <start> to <end>\n#event_simpleName=ProcessRollup2 ComputerName=/^<host>/i CommandLine=/crontab|@reboot|\\.bashrc|authorized_keys|schtasks|CurrentVersion.Run/i\n| table([@timestamp, UserName, ParentBaseFileName, CommandLine])",
+      "fields_used": ["@timestamp", "ComputerName", "UserName", "ParentBaseFileName", "CommandLine"]
+    },
+    {
+      "question_id": "outbound_to_address",
+      "question": "Which hosts talked to this address?",
+      "query": "// Console time range: <start> to <end>\n#event_simpleName=NetworkConnectIP4 RemoteAddressIP4=<ip>\n| groupBy([ComputerName, RemotePort], function=count())",
+      "fields_used": ["ComputerName", "RemoteAddressIP4", "RemotePort"]
+    },
+    {
+      "question_id": "new_listeners",
+      "question": "Did a host start listening on a new port?",
+      "query": "// Console time range: <start> to <end>\n#event_simpleName=NetworkListenIP4 ComputerName=/^<host>/i\n| groupBy([ComputerName, LocalPort], function=count())",
+      "fields_used": ["ComputerName", "LocalPort"]
+    },
+    {
+      "question_id": "host_logons",
+      "question": "Who signed in to this host, and from where?",
+      "query": "// Console time range: <start> to <end>\n#event_simpleName=UserLogon ComputerName=/^<host>/i\n| table([@timestamp, UserName, LogonType, RemoteAddressIP4])",
+      "fields_used": ["@timestamp", "ComputerName", "UserName", "LogonType", "RemoteAddressIP4"]
+    }
+  ]
+}

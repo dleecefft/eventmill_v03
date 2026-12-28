@@ -158,7 +158,7 @@ design so the tool works before any prep:
 
 | File | Holds |
 |---|---|
-| `tools.json` | What you can query (tool, language, tables, fields) and what you may do (actions with approver, preserve-first note, procedure) |
+| `tools.json` | What you can query (v0.4: name a product and its tables come from `products/`) and what you may do (actions with approver, preserve-first note, procedure) |
 | `systems.json` | Important systems: hostnames, exposure, stack, data, what they talk to (and whether credentials sit on the host), peer group, crown jewel, permitted actions, owner |
 | `contacts.json` | Incident lead, owners, where authorised tests are registered |
 | `rules.json` | Contain-on-sight rows: stage, signal origin, default decision, keywords, fastest check, action, source; and the containment budget |
@@ -182,6 +182,52 @@ Prep in about 30 minutes:
    before starting it, or pass `--pack_dir`.
 
 Keep the pack small (it goes into every prompt) and free of secrets.
+
+### Say which products you have (v0.4)
+
+The tables, fields and example queries for common products are already in `products/`,
+taken from what each vendor publishes. You only choose:
+
+1. In `tools.json`, keep a `query_tools` line for each product you have:
+   `{"tool_id": "splunk", "product": "splunk_web_db", "tested_here": null}`
+2. In `systems.json`, list on each system where its events are searched, best first:
+   `"query_tools": ["crowdstrike_falcon", "splunk"]`
+3. Run one example query in each product. If it works, set `tested_here` to that date.
+
+| Product record | Covers |
+|---|---|
+| `defender_xdr` | Defender for Endpoint and Defender for Identity, KQL |
+| `sentinel_m365` | Entra ID sign-ins and changes, Graph calls, Office 365, KQL |
+| `sentinel_infra` | Windows security events, firewalls (CEF), syslog, KQL |
+| `sentinel_aws`, `splunk_aws` | CloudTrail in Sentinel (KQL) or Splunk (SPL) |
+| `aws_cloudtrail_cli` | CloudTrail from the AWS command line; needs no setup |
+| `aws_athena_cloudtrail`, `aws_logs_insights` | CloudTrail in AWS's own search tools. Not in the demo pack |
+| `crowdstrike_falcon` | Falcon Event Search, CQL |
+| `splunk_web_db` | Web access, Linux login and Oracle audit logs, SPL |
+| `oracle_unified_audit`, `postgresql_log`, `nginx_access_log`, `syslog_server` | Searched at the source |
+
+What this changes on a card:
+
+- The check is written for the product that covers the system. If the alert came from
+  another endpoint product, that product is used instead.
+- Code fills in the start and end times.
+- A `Fields:` line says where the names come from, and `not tested here yet` or
+  `tested here on <date>`. A field warning now means the vendor does not publish it.
+- Only the products for the systems in the alert go to the model, not all of them.
+
+**Names are documented, not proven on your system.** Splunk index names, log file paths
+and extracted fields are often local. CrowdStrike's full reference needs a login, so that
+record comes from public examples: test it first. To change a record for your site, copy
+it to `products/` inside your pack folder; your copy wins.
+
+**Keeping records current.** On your own machine, once a month or on a schedule:
+
+    python scripts/refresh_product_schemas.py
+    python scripts/refresh_product_schemas.py defender_xdr --approve
+
+The first line only reports what vendors changed. The second records your approval.
+After 90 days without a review a record is marked stale, on the card and in
+`check_pack`, and is still used.
 
 ### Record how late evidence arrives (optional)
 
