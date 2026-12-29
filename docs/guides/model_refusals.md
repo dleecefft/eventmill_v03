@@ -56,10 +56,12 @@ Event Mill prints advice that follows this table. It does not act on the reason 
 
 Create the key **inside** the verified account or workspace. A key made elsewhere does not carry the approval.
 
-| Provider in Event Mill | Key variable |
-|---|---|
-| `anthropic_cyber` | `ANTHROPIC_CYBER_API_KEY` |
-| `openai_cyber` | `OPENAI_CYBER_API_KEY` |
+| Provider in Event Mill | Key variable | Light | Heavy |
+|---|---|---|---|
+| `anthropic_cyber` | `ANTHROPIC_CYBER_API_KEY` | `claude-sonnet-5-6` | `claude-opus-5-6` |
+| `openai_cyber` | `OPENAI_CYBER_API_KEY` | `gpt-5.6-terra` | `gpt-5.6-sol` |
+
+`openai_cyber` names older models than `openai`. OpenAI's [Daybreak guide](https://developers.openai.com/api/docs/guides/daybreak) requires Red approval for GPT-6.1 and later; these two accept Blue or Red (read 2026-12-29).
 
 OpenAI says that from 2027-01-19, a request that does not mention the program will use the highest access its project has. After that date, keep the standard `openai` key in a project without Daybreak if you want to compare the two.
 

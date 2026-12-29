@@ -63,14 +63,16 @@ Event Mill uses a three-layer architecture:
 ### Providers and model tiers
 
 Every LLM call is routed to one of two tiers, declared per plugin as
-`model_tier` in its manifest. Three providers can be bound at once, each
+`model_tier` in its manifest. Several providers can be bound at once, each
 offering both tiers:
 
 | Provider | `light` | `heavy` |
 |---|---|---|
-| `gcp_gemini` | `gemini-3.8-flash` | `gemini-3.1-pro-preview` |
-| `anthropic` | `claude-sonnet-5-5` | `claude-opus-5-5` |
-| `openai` | `gpt-5.6-terra` | `gpt-5.6-sol` |
+| `gcp_gemini` | `gemini-helium` | `gemini-4-carbon` |
+| `anthropic` | `claude-sonnet-5-6` | `claude-opus-5-6` |
+| `openai` | `gpt-6.2-sol` | `gpt-6.3-astra` |
+| `anthropic_cyber` (optional, verified access) | `claude-sonnet-5-6` | `claude-opus-5-6` |
+| `openai_cyber` (optional, verified access) | `gpt-5.6-terra` | `gpt-5.6-sol` |
 
 `light` is bulk work — pattern summarization, IOC extraction, chunked reads.
 `heavy` is deep reasoning — threat modeling, risk assessment, synthesis. Within

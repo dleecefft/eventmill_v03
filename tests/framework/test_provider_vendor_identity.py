@@ -69,13 +69,17 @@ class TestOpenAICyberIsAnOrdinaryProvider:
     """Nothing about these is a special case. That is the design."""
 
     @pytest.mark.parametrize("provider_id", OPENAI_CYBER_PROVIDERS)
-    def test_it_serves_the_standard_models(self, provider_id: str) -> None:
-        # Same models, so a refusal on one key and an answer on the other is
-        # down to the access and not the model.
-        own, standard = load_tier_specs(provider_id), load_tier_specs("openai")
-        assert {t: s.model_id for t, s in own.items()} == {
-            t: s.model_id for t, s in standard.items()
+    def test_it_names_models_a_blue_approval_reaches(
+        self, provider_id: str,
+    ) -> None:
+        # OpenAI's Daybreak guide, read 2026-12-29. GPT-6.1 and later need Red
+        # approval, so matching 'openai' would lock out a Blue project.
+        blue = {
+            "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol",
+            "gpt-6-luna", "gpt-6-sol",
         }
+        own = load_tier_specs(provider_id)
+        assert {s.model_id for s in own.values()} <= blue
 
     def test_the_old_provider_id_is_refused(
         self, monkeypatch: pytest.MonkeyPatch,
@@ -151,7 +155,7 @@ class TestCyberIsAnOrdinaryProvider:
         # silent switch to it would bill and log somewhere nobody chose.
         specs = load_tier_specs(provider_id)
         assert specs["light"].fallback_model_id == ""
-        assert specs["heavy"].fallback_model_id == "claude-sonnet-5-5"
+        assert specs["heavy"].fallback_model_id == "claude-sonnet-5-6"
 
     def test_it_reads_a_key_that_is_not_the_standard_one(self) -> None:
         for provider_id in CYBER_PROVIDERS:
@@ -199,11 +203,11 @@ class TestCyberIsAnOrdinaryProvider:
         from framework.llm.clients.anthropic import AnthropicClient
 
         client = AnthropicClient(
-            model_id="claude-opus-5-5", tier="heavy",
+            model_id="claude-opus-5-6", tier="heavy",
             api_key_env_var="ANTHROPIC_CYBER_API_KEY", provider_id=provider_id,
         )
         assert client.provider_id == provider_id
-        assert client.with_model("claude-sonnet-5-5").provider_id == provider_id
+        assert client.with_model("claude-sonnet-5-6").provider_id == provider_id
 
 
 # ---------------------------------------------------------------------------
@@ -332,6 +336,7 @@ class TestConcurrentBinding:
                 f"{provider_id} bound a {client.provider_id} client"
             )
         assert {c.model_id for c in bound.values()} == {
+            "gpt-6.2-sol", "gpt-6.3-astra",
             "gpt-5.6-terra", "gpt-5.6-sol",
         }
 

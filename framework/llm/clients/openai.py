@@ -180,7 +180,7 @@ class OpenAIClient:
 
     def __init__(
         self,
-        model_id: str = "gpt-5.6-sol",
+        model_id: str = "gpt-6.3-astra",
         tier: str | None = None,
         api_key_env_var: str | None = "OPENAI_API_KEY",
         max_retries: int = 3,
@@ -190,7 +190,7 @@ class OpenAIClient:
         """Initialize the OpenAI client.
 
         Args:
-            model_id: Model identifier, e.g. "gpt-5.6-sol".
+            model_id: Model identifier, e.g. "gpt-6.3-astra".
             tier: Tier this client is bound to, for capability lookups.
             api_key_env_var: Environment variable holding the key. One key
                 serves both tiers — this provider does not split keys by tier.

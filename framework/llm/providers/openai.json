@@ -11,15 +11,15 @@
     "provider_id": "openai_cyber",
     "_verified": "Read on the provider's page 2026-12-22. An API organisation owner enables it per project."
   },
-  "_verified": "2026-09-13: tier ids confirmed present in models.list and both pinged clean. max_output_tokens read from the provider's own over-limit 400 ('This model supports at most 128000 completion tokens'). reasoning_effort 'minimal' is REJECTED by both tiers ('does not support minimal with this model'); 'low' works. temperature is rejected — only the default is accepted. max_context_tokens is NOT verified: this provider exposes no context window through models.retrieve, which returns id/created/owned_by only.",
+  "_verified": "2026-12-29, for gpt-6.2-sol and gpt-6.3-astra: both ids present in models.list for this account; both pinged clean the same day at effort low. Read on the provider's model pages the same day, not measured: max output 128,000, max input 922,000 (context window 1,050,000), effort low to max with no 'minimal', image input, structured outputs, function calling. NOT repeated on these ids: the live 400s behind request_constraints and the PDF measurements in file_handling, which were taken 2026-09-13 and 2026-09-24 on gpt-5.6-terra and gpt-5.6-sol.",
   "tiers": {
     "light": {
-      "model_id": "gpt-5.6-terra",
-      "display_name": "GPT-5.6 Terra",
+      "model_id": "gpt-6.2-sol",
+      "display_name": "GPT-6.2 Sol",
       "fallback_model_id": "",
       "api_key_env": "OPENAI_API_KEY",
       "max_output_tokens": 128000,
-      "max_context_tokens": 400000,
+      "max_context_tokens": 922000,
       "cost_tier": "low",
       "thinking_levels": [
         "low",
@@ -33,16 +33,16 @@
         "structured_output",
         "function_calling"
       ],
-      "_note": "One API key serves both tiers — OpenAI does not split keys by tier. max_context_tokens is a documented figure the provider does not report; it is used only by the PDF guard's context check. thinking_levels omits 'minimal' because this model rejects it outright — the same shape as gemini-3.8-flash rejecting thinking_level 'minimal'."
+      "_note": "One API key serves both tiers — OpenAI does not split keys by tier. max_context_tokens is a documented figure the provider does not report; it is used only by the PDF guard's context check. thinking_levels omits 'minimal' because this model's page does not list it, and the previous models rejected it outright — the same shape as gemini-3.8-flash rejecting thinking_level 'minimal'."
     },
     "heavy": {
-      "model_id": "gpt-5.6-sol",
-      "display_name": "GPT-5.6 Sol",
-      "fallback_model_id": "gpt-5.6-terra",
-      "_fallback_note": "Unversioned aliases; the response reports a dated build (gpt-5.6-sol -> gpt-5.6-sol), so a provider-side version change is only visible through model_version on the response.",
+      "model_id": "gpt-6.3-astra",
+      "display_name": "GPT-6.3 Astra",
+      "fallback_model_id": "gpt-6.2-sol",
+      "_fallback_note": "Unversioned ids, so a provider-side version change is only visible through model_version on the response.",
       "api_key_env": "OPENAI_API_KEY",
       "max_output_tokens": 128000,
-      "max_context_tokens": 400000,
+      "max_context_tokens": 922000,
       "cost_tier": "high",
       "thinking_levels": [
         "low",
@@ -81,7 +81,7 @@
         "inline_bytes"
       ],
       "preferred_ingestion": "inline_bytes",
-      "_verified": "2026-09-24, both tiers (gpt-5.6-terra, gpt-5.6-sol), inline base64 input_file. tokens_per_page MEASURED: (document-call input_tokens - same prompt as text) / pages on the 3-page probe PDF; identical on both tiers. media_resolution maps to input_file detail (low->low, medium->auto, high->high); on the text-only probe the three cost the same within 2 tokens, so a page with images may cost more at high than recorded here. max_pages is the LARGEST COUNT VERIFIED, not a refusal: 101 and 600 pages were accepted and counted correctly; no page cap was found below the 400,000-token context window, which binds first at ~660 pages. max_size_mb is DOCUMENTED (50 MB per file and per request) and applies to the decoded file: a 40 MB PDF (53 MB as base64) was accepted, though it took 126 s to upload from a home connection.",
+      "_verified": "MEASURED ON THE PREVIOUS MODELS, not on the ids this manifest now names. 2026-09-24, both tiers (gpt-5.6-terra, gpt-5.6-sol), inline base64 input_file. tokens_per_page MEASURED: (document-call input_tokens - same prompt as text) / pages on the 3-page probe PDF; identical on both tiers. media_resolution maps to input_file detail (low->low, medium->auto, high->high); on the text-only probe the three cost the same within 2 tokens, so a page with images may cost more at high than recorded here. max_pages is the LARGEST COUNT VERIFIED, not a refusal: 101 and 600 pages were accepted and counted correctly; no page cap was found below the 400,000-token context window declared for them, which binds first at ~660 pages. max_size_mb is DOCUMENTED (50 MB per file and per request) and applies to the decoded file: a 40 MB PDF (53 MB as base64) was accepted, though it took 126 s to upload from a home connection.",
       "_note": "Inline only, never the Files API: an upload is retained provider-side until deleted, which would undo store=false. No gs_uri path: this provider cannot read a GCS URI, so the dispatcher reads the bytes first (no remote_uri_gs capability)."
     }
   },
@@ -104,17 +104,18 @@
   },
   "pricing": {
     "_note": "USD per 1M tokens at the standard (not batch, not cached) rate. Read only for the per-turn cost estimate in the test log ('testlog on'); it is an estimate, not billing data. Output is billed on everything the model generated, thinking included. A model with no entry here is logged with cost null.",
-    "as_of": "2026-12-20",
-    "source": "https://developers.openai.com/api/docs/pricing and the GPT-5.6 announcement",
+    "as_of": "2026-12-29",
+    "source": "https://developers.openai.com/api/docs/pricing",
     "models": {
-      "gpt-5.6-terra": {
+      "gpt-6.2-sol": {
         "input_per_mtok": 2.0,
-        "output_per_mtok": 12.0
+        "output_per_mtok": 10.0,
+        "note": "Standard rate up to 272,000 input tokens. Above that OpenAI bills the whole request at 2x input and 1.5x output, so the estimate is low for a very large prompt."
       },
-      "gpt-5.6-sol": {
-        "input_per_mtok": 5.0,
-        "output_per_mtok": 30.0,
-        "note": "List price. OpenAI showed a $4 / $20 promotional rate through at least 2026-11-21; whether it still applies is unconfirmed, so this may overstate."
+      "gpt-6.3-astra": {
+        "input_per_mtok": 8.0,
+        "output_per_mtok": 40.0,
+        "note": "Standard rate up to 272,000 input tokens. Above that OpenAI bills the whole request at 2x input and 1.5x output, so the estimate is low for a very large prompt."
       }
     }
   }

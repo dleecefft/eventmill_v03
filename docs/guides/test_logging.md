@@ -82,7 +82,7 @@ eventmill > testlog export first-moves-round-1
 Prices live in each provider manifest's `pricing` block (`framework/llm/providers/<provider>.json`), keyed by model ID:
 - An entry with `until` switches to its `then` rates after that date. Gemini 3.8 Flash's introductory rate ends on 2026-12-31.
 - A model with no entry is logged with cost `null`, never with another model's rate.
-- The rates are standard, not batch, and ignore cache discounts. They were last checked on the `as_of` date. Treat totals as estimates and check the vendor's billing for real spend.
+- The rates are standard, not batch, and ignore cache discounts. They were last checked on the `as_of` date. OpenAI bills a whole request above 272,000 input tokens at 2x input and 1.5x output, which the estimate leaves out. Treat totals as estimates and check the vendor's billing for real spend.
 
 ## Caution
 

@@ -289,7 +289,8 @@ assessment:
 
 ```
 eventmill (log_analysis:linuxdroplettest) > connect
-  ✓ Connected to Gemini Flash (gemini-2.0-flash)
+  ✓ Gemini Helium (gemini-helium)
+  ✓ Gemini 4 Carbon (gemini-4-carbon)
 
 eventmill (log_analysis:linuxdroplettest) > run log_investigator {"mode": "investigate", "artifact_id": "art_6e9d7524", "search_term": "Failed password"}
 ```

@@ -501,7 +501,7 @@ The `LLMResponse` includes diagnostic fields that help with debugging:
 
 - **`model_used`** — the model id the client was *configured* with, including an
   `EVENTMILL_MODEL_*` override or a retired-model substitution (e.g.
-  `gemini-3.8-flash`). What was asked for, not what ran
+  `gemini-helium`). What was asked for, not what ran
 - **`model_version`** — the id the provider reports having *served* the request,
   or `None` when it reports nothing. An alias resolves to a dated build, so this
   is the only field that shows a provider-side version change inside one model

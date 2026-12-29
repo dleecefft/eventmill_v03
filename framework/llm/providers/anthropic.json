@@ -11,11 +11,11 @@
     "provider_id": "anthropic_cyber",
     "_verified": "Read on the provider's page 2026-12-22. Enrolment requires data retention."
   },
-  "_verified": "2026-10-10, for claude-sonnet-5-5 and claude-opus-5-5: tier ids, output caps (128,000) and context windows (1,000,000) read from the Models API (models.retrieve); both tiers listed and pinged clean via 'providers probe anthropic'. NOT repeated on the 5.5 ids: the over-limit 400 that confirmed the output cap, the request_constraints below, and the PDF measurements in file_handling. Those were established 2026-09-13 and 2026-09-24 on claude-sonnet-5 and claude-opus-5.",
+  "_verified": "2026-12-29, for claude-sonnet-5-6 and claude-opus-5-6: tier ids, output caps (128,000), context windows (1,000,000), effort levels and PDF input read from the Models API with this key's account; both tiers pinged clean the same day. NOT repeated on the 5.6 ids: the over-limit 400 that confirmed the output cap, the request_constraints below, and the PDF measurements in file_handling. Those were established 2026-09-13 and 2026-09-24 on claude-sonnet-5 and claude-opus-5. Claude Opus 5.6 requires 30-day data retention unless the organisation is eligible for zero retention; otherwise the API answers 400 (Opus 5.5 had no such rule). Both models default to medium effort; claude-sonnet-5-5 defaulted to high.",
   "tiers": {
     "light": {
-      "model_id": "claude-sonnet-5-5",
-      "display_name": "Claude Sonnet 5.5",
+      "model_id": "claude-sonnet-5-6",
+      "display_name": "Claude Sonnet 5.6",
       "fallback_model_id": "",
       "api_key_env": "ANTHROPIC_API_KEY",
       "max_output_tokens": 128000,
@@ -36,10 +36,10 @@
       "_note": "One API key serves both tiers — Anthropic does not split keys by tier, unlike the two Gemini keys that isolate Flash volume from Pro quota. thinking_levels maps onto output_config.effort; the provider also accepts xhigh and max, which QueryHints has no vocabulary for. 'minimal' is absent because there is no such effort level."
     },
     "heavy": {
-      "model_id": "claude-opus-5-5",
-      "display_name": "Claude Opus 5.5",
-      "fallback_model_id": "claude-sonnet-5-5",
-      "_fallback_note": "Both are GA aliases rather than dated snapshots, so a retirement is unlikely; Sonnet 5.5 is named as the substitute because it shares the same request surface and caps.",
+      "model_id": "claude-opus-5-6",
+      "display_name": "Claude Opus 5.6",
+      "fallback_model_id": "claude-sonnet-5-6",
+      "_fallback_note": "Both are GA aliases rather than dated snapshots, so a retirement is unlikely; Sonnet 5.6 is named as the substitute because it shares the same request surface and caps.",
       "api_key_env": "ANTHROPIC_API_KEY",
       "max_output_tokens": 128000,
       "max_context_tokens": 1000000,
@@ -82,7 +82,7 @@
         "inline_bytes"
       ],
       "preferred_ingestion": "inline_bytes",
-      "_verified": "MEASURED ON THE PREVIOUS MODELS, not on the 5.5 ids this manifest now names. 2026-09-24, both tiers (claude-sonnet-5, claude-opus-5), inline base64 document block. tokens_per_page MEASURED: (document-call input_tokens - same prompt as text) / pages on the 3-page probe PDF; identical on both tiers, and 60% above the 1500 placeholder it replaces. Page cost does not vary with media_resolution here, so the per-resolution block is filled uniformly. max_pages is the LARGEST COUNT VERIFIED, not a refusal: 101 and 250 pages were accepted and counted correctly; the 1,000,000-token context window binds at ~415 pages. max_size_mb is MEASURED against the decoded file: the documented 32 MB limit covers the request including base64, so a 20 MB PDF (27 MB encoded) was accepted and a 25 MB PDF (33 MB encoded) was refused twice. The refusal arrives as a dropped connection, which the client classifies as transient, so this guard must stop an oversized document before it is sent.",
+      "_verified": "MEASURED ON THE PREVIOUS MODELS, not on the 5.6 ids this manifest now names. 2026-09-24, both tiers (claude-sonnet-5, claude-opus-5), inline base64 document block. tokens_per_page MEASURED: (document-call input_tokens - same prompt as text) / pages on the 3-page probe PDF; identical on both tiers, and 60% above the 1500 placeholder it replaces. Page cost does not vary with media_resolution here, so the per-resolution block is filled uniformly. max_pages is the LARGEST COUNT VERIFIED, not a refusal: 101 and 250 pages were accepted and counted correctly; the 1,000,000-token context window binds at ~415 pages. max_size_mb is MEASURED against the decoded file: the documented 32 MB limit covers the request including base64, so a 20 MB PDF (27 MB encoded) was accepted and a 25 MB PDF (33 MB encoded) was refused twice. The refusal arrives as a dropped connection, which the client classifies as transient, so this guard must stop an oversized document before it is sent.",
       "_note": "Inline only, never the Files API: an upload is retained provider-side until deleted. No gs_uri path: this provider cannot read a GCS URI, so the dispatcher reads the bytes first (no remote_uri_gs capability)."
     }
   },
@@ -105,14 +105,14 @@
   },
   "pricing": {
     "_note": "USD per 1M tokens at the standard (not batch, not cached) rate. Read only for the per-turn cost estimate in the test log ('testlog on'); it is an estimate, not billing data. Output is billed on everything the model generated, thinking included. A model with no entry here is logged with cost null.",
-    "as_of": "2026-12-20",
-    "source": "Anthropic model pricing table (claude-api skill, cached 2026-11-03)",
+    "as_of": "2026-12-29",
+    "source": "https://platform.claude.com/docs/en/models/overview",
     "models": {
-      "claude-sonnet-5-5": {
+      "claude-sonnet-5-6": {
         "input_per_mtok": 2.0,
         "output_per_mtok": 10.0
       },
-      "claude-opus-5-5": {
+      "claude-opus-5-6": {
         "input_per_mtok": 4.0,
         "output_per_mtok": 20.0
       }

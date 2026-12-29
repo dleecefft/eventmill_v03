@@ -10,7 +10,7 @@
       "cyber_policy"
     ]
   },
-  "_verified": "UNVERIFIED — this provider has never been called. Its key MUST come from an API project where an organisation owner has enabled Daybreak; the request field below asks for that access and OpenAI answers 403 access_program_not_enabled without it. Limits are inherited from openai.json, measured there on the same model ids. Run 'providers probe openai_cyber' before reading any of it as measured; a working 'openai' key is not evidence that this one is entitled.",
+  "_verified": "UNVERIFIED — this provider has never been called. Its key MUST come from an API project where an organisation owner has enabled Daybreak; the request field below asks for that access and OpenAI answers 403 access_program_not_enabled without it. Limits were inherited from openai.json while it named the same models, and were measured there. Run 'providers probe openai_cyber' before reading any of it as measured; a working 'openai' key is not evidence that this one is entitled.",
   "_vendor_note": "A separate provider id, not a tier of 'openai'. It reaches the same models on a different key, so it binds, routes and is attributed independently — but it is the same vendor, which is what 'vendor' above records. Anything reasoning about how far a finding's support extends must count vendors, not provider ids, or one lab's two keys read as two independent opinions.",
   "tiers": {
     "light": {
@@ -33,7 +33,7 @@
         "structured_output",
         "function_calling"
       ],
-      "_note": "Same models as openai.json on purpose, so a refusal on one and an answer on the other is down to the access and not the model. OpenAI's Daybreak guide lists both gpt-5.6-terra and gpt-5.6-sol for daybreak_blue (read 2026-12-22), and gpt-6-sol as well: set EVENTMILL_MODEL_OPENAI_CYBER_HEAVY to try it."
+      "_note": "Older models than openai.json on purpose. OpenAI's Daybreak guide (read 2026-12-29) lists gpt-5.6-terra, gpt-5.6-sol, gpt-6-sol and gpt-6-luna for a project approved at Blue or Red; gpt-6.1 and later need Red. With Red approval, set EVENTMILL_MODEL_OPENAI_CYBER_LIGHT and _HEAVY to match openai.json. Until then a refusal on one provider and an answer on the other may be down to the model as well as the access."
     },
     "heavy": {
       "model_id": "gpt-5.6-sol",
@@ -60,7 +60,7 @@
     }
   },
   "request_constraints": {
-    "_note": "Inherited from openai.json: same models, same Responses API.",
+    "_note": "Inherited from openai.json while it named the same models; same Responses API.",
     "sampling_params": false,
     "reasoning_effort_minimal": false,
     "store": false,

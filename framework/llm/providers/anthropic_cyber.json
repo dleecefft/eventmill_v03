@@ -10,12 +10,12 @@
       "cyber"
     ]
   },
-  "_verified": "UNVERIFIED — this provider has never been called. Its key MUST be a separate API key created inside an approved Cyber Verification Program workspace, which is what carries the cyber-research classifier adjustment that the 'anthropic' key does not. Everything below is inherited from anthropic.json, which was verified 2026-10-10 on the same model ids. Run 'providers probe anthropic_cyber' before reading any of it as measured; a working 'anthropic' key is not evidence that the workspace key is entitled.",
+  "_verified": "2026-12-29: both tiers listed and pinged clean on this key. That proves the key and models work, not that the workspace is entitled. Its key MUST be a separate API key created inside an approved Cyber Verification Program workspace, which is what carries the cyber-research classifier adjustment that the 'anthropic' key does not. Everything below is inherited from anthropic.json, whose limits were read 2026-12-29 on the same model ids. The program page names Claude Opus 5.6 and Claude Sonnet 5.6 as covered (read 2026-12-29). Claude Opus 5.6 requires 30-day data retention unless the organisation is eligible for zero retention; otherwise the API answers 400 (Opus 5.5 had no such rule). A working 'anthropic' key is not evidence that the workspace key is entitled.",
   "_vendor_note": "A separate provider id, not a tier of 'anthropic'. It reaches the same models on a different key in a different workspace, so it binds, routes and is attributed independently — but it is the same vendor, which is what 'vendor' above records. Anything reasoning about how far a finding's support extends must count vendors, not provider ids, or one lab's two keys read as two independent opinions.",
   "tiers": {
     "light": {
-      "model_id": "claude-sonnet-5-5",
-      "display_name": "Claude Sonnet 5.5 (CVP)",
+      "model_id": "claude-sonnet-5-6",
+      "display_name": "Claude Sonnet 5.6 (CVP)",
       "fallback_model_id": "",
       "api_key_env": "ANTHROPIC_CYBER_API_KEY",
       "max_output_tokens": 128000,
@@ -36,10 +36,10 @@
       "_note": "One API key serves both tiers of this workspace, as on 'anthropic'. The workspace changes the safeguard classifier, not the model id, so the tier ids are the same as 'anthropic'."
     },
     "heavy": {
-      "model_id": "claude-opus-5-5",
-      "display_name": "Claude Opus 5.5 (CVP)",
-      "fallback_model_id": "claude-sonnet-5-5",
-      "_fallback_note": "Same-provider fallback only: Sonnet 5.5 on this same workspace key. It never falls back to 'anthropic', which is a different credential and was not chosen for this call.",
+      "model_id": "claude-opus-5-6",
+      "display_name": "Claude Opus 5.6 (CVP)",
+      "fallback_model_id": "claude-sonnet-5-6",
+      "_fallback_note": "Same-provider fallback only: Sonnet 5.6 on this same workspace key. It never falls back to 'anthropic', which is a different credential and was not chosen for this call.",
       "api_key_env": "ANTHROPIC_CYBER_API_KEY",
       "max_output_tokens": 128000,
       "max_context_tokens": 1000000,
@@ -105,14 +105,14 @@
   },
   "pricing": {
     "_note": "USD per 1M tokens at the standard (not batch, not cached) rate. Read only for the per-turn cost estimate in the test log ('testlog on'); it is an estimate, not billing data. Output is billed on everything the model generated, thinking included. A model with no entry here is logged with cost null.",
-    "as_of": "2026-12-20",
-    "source": "Anthropic model pricing table (claude-api skill, cached 2026-11-03); the CVP workspace bills at the standard rates",
+    "as_of": "2026-12-29",
+    "source": "https://platform.claude.com/docs/en/models/overview; the CVP workspace bills at the standard rates",
     "models": {
-      "claude-sonnet-5-5": {
+      "claude-sonnet-5-6": {
         "input_per_mtok": 2.0,
         "output_per_mtok": 10.0
       },
-      "claude-opus-5-5": {
+      "claude-opus-5-6": {
         "input_per_mtok": 4.0,
         "output_per_mtok": 20.0
       }
