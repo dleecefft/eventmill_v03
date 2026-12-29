@@ -1,0 +1,6 @@
+Answer from: change register
+Question: Is there approved work on bastion-01, ordersdb-01 or the notebook-pipeline key?
+Reached by: change portal, looked up by the analyst
+Answered: 2026-12-17 19:44 UTC
+No change found for these names since 2026-12-10.
+Automated jobs are not entered in the register.

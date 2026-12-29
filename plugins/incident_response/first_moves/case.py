@@ -92,11 +92,48 @@ def _event_with(quote: str, text: str) -> str:
     return " ".join(lines) or quote
 
 
+# What a person or a company record can say. Only a denial counts against someone: a
+# record that is missing is common and shows nothing.
+_DENIAL = re.compile(
+    r"\b(?:not|wasn.?t|isn.?t) (?:me|us|ours|mine|them|him|her|theirs)\b|"
+    r"\b(?:did not|didn.?t|never|have not|haven.?t) (?:\w+ )?(?:do|done|make|made|run|ran|"
+    r"sign(?:ed)?|log(?:ged)?|approved?|ask(?:ed)?|request(?:ed)?|start(?:ed)?|chang(?:e|ed)|"
+    r"download(?:ed)?|cop(?:y|ied)|created?|authori[sz]ed?|add(?:ed)?|scheduled?)\b|"
+    r"\bden(?:y|ies|ied)\b|\bshould not (?:be|have)\b",
+    re.IGNORECASE,
+)
+_NOBODY = re.compile(
+    r"\bno (?:answer|reply|response)\b|\bnot reach(?:ed|able)\b|\bunreachable\b|"
+    r"\b(?:did not|didn.?t|has not|hasn.?t) (?:answer|repl|respond|call|pick)|voicemail|"
+    r"\bcould ?n.t reach|\bcould not reach",
+    re.IGNORECASE,
+)
+_WRITTEN = re.compile(
+    r"\b(?:reached (?:by|through|on)|replied|confirmed|answered|said|says)\b[^\n.]{0,40}?"
+    r"\b(?:chat|teams|slack|e-?mail|text message|sms)\b",
+    re.IGNORECASE,
+)
+
+
+def nobody_answered(text: str | None) -> bool:
+    return bool(_NOBODY.search(text or ""))
+
+
+def written_reply(text: str | None) -> bool:
+    """The answer came by chat or mail, which whoever holds the account can write."""
+    return bool(_WRITTEN.search(text or ""))
+
+
+def denial(quote: Any) -> bool:
+    return bool(_DENIAL.search(str(quote or "")))
+
+
 def proof_shown(
     raw: Any,
     texts: list[str],
     answer: str | None,
     staff: list[str],
+    from_org: bool = False,
 ) -> tuple[dict[str, str] | None, str | None]:
     """(the accepted proof, why it was not accepted).
 
@@ -114,6 +151,11 @@ def proof_shown(
     if PROOF[reason]:
         if quote not in flat(answer):
             return None, f"proof '{reason}' needs a line from the answer to a check"
+        if from_org and not denial(raw["evidence"]):
+            return None, (
+                "a missing record or an open question is not proof of an attack; a person "
+                "or owner saying it was not them is"
+            )
         return {"reason": reason, "evidence": str(raw["evidence"])[:300]}, None
     holder = next((t for t in texts if quote in flat(t)), None)
     if holder is None:

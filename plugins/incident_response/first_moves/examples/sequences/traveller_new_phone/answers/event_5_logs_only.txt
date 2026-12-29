@@ -1,0 +1,10 @@
+Search result: anything left behind in the account?
+Source: Microsoft Entra ID AuditLogs, OfficeActivity
+Search run: 2026-12-10 19:10:00 UTC
+User: p.lindqvist@corp.example
+Session that changed the phone and downloaded the files: the same one, on LT-0417
+New or changed inbox rules since 17:12 UTC: 0
+Mail forwarding set: none
+Applications granted consent: 0
+Files shared outside the company, or new sharing links: 0
+Site Fibre-North-Rollout: this user is an owner and opened files there on 19 of the last 20 working days

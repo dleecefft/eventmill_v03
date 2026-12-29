@@ -231,8 +231,8 @@ def test_impossible_metadata_is_refused(tmp_path, entry):
 
 def test_the_metadata_is_never_a_record(tmp_path, capsys):
     folder = tool.SEQUENCES / "notebook_to_database"
-    everything = [str(p) for p in folder.iterdir()]
-    assert len(tool.records([str(folder)])) == len(tool.records(everything)) == 5
+    everything = [str(p) for p in folder.iterdir() if p.is_file()]
+    assert len(tool.records([str(folder)])) == len(tool.records([p for p in everything if not p.endswith(".md")])) == 5
     out = tmp_path / "out"
     assert tool.main([str(folder), "--show", "--out", str(out)]) == 0
     assert "schema_version" not in capsys.readouterr().out

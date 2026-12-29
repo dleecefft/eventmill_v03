@@ -1,0 +1,6 @@
+Answer from: DBA on call
+Question: Is a job reading whole subscriber tables with PORTAL_APP?
+Reached by: phone, number from the staff list
+Answered: 2026-12-01 14:16 UTC
+"We did not start any job. PORTAL_APP reads one customer at a time."
+"You can change its password, but the portal needs the new one in config/db.php or it stops."

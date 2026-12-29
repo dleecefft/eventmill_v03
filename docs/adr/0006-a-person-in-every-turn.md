@@ -45,6 +45,14 @@ for the case until something answers it, and one more alert is not an answer. On
 seen by two systems at the same moment counts once. We do not reorder test data to get a
 good result: the harder order stays in the test set.
 
+### 9. What the organisation knows is its own kind of evidence
+
+Whether work was approved, or a person is travelling, is in no log. `--from org` marks such an
+answer. It says what was expected, never what ran, so it adds no evidence type and no targets,
+and takes none away. A missing record releases nothing, because undocumented work is common.
+A denial by the person or owner can release a waiting action. A yes by chat or mail cannot
+clear with high confidence, because whoever holds the account can write it.
+
 | What can be wrong | Guard |
 |---|---|
 | A command and an alert pasted together | Read as that command; the rest is the evidence |

@@ -1,0 +1,7 @@
+Answer from: change register
+Question: Is there an approved change for a table export from orders on ordersdb-01 through bastion-01?
+Reached by: change portal, looked up by the analyst
+Answered: 2026-12-09 22:31 UTC
+CHG-20533, quarterly finance extract, raised 2026-12-03 by the finance systems owner, approved 2026-12-04 by the DBA lead
+Names: dreyes, bastion-01, tables orders, order_lines, refunds and tax_codes, bucket isp-prod-finance-archive
+Plan: one copy today, and a second, smaller copy tomorrow for late refunds

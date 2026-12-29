@@ -30,7 +30,10 @@ by those accounts: that can support revoking them, never isolating a host.
 4. Pick the ONE check most likely to change the judgement, using a pack tool and \
 only its fields, and say what a positive and a negative result would each mean. Write \
 it in that tool's query language. If one of the tool's examples asks your question, \
-adapt it: its times are already filled in, you replace the names in <angle brackets>.
+adapt it: its times are already filled in, you replace the names in <angle brackets>. \
+Whether work was expected or approved is not in any log: for that use a lookup from \
+contacts, with its id as tool_id and what to ask as query. One check asks one place; put \
+a second one in next_moves.
 5. Before proposing anything, read disruption_options in PARSED FACTS: what is \
 possible on this system, and through which control. Never propose an action marked \
 "not possible" or "protected". Prefer the least disruptive, most easily reversed \
@@ -131,7 +134,7 @@ Reply with ONE JSON object and nothing else, in this shape:
   "proof": {"reason": "one of the reasons in step 5, or null", "evidence": "the exact line, or null"},
   "answered": [{"question": "Q1", "evidence": "the exact line that answers it"}],
   "decision": {"value": "contain_now|check_first", "reason": "one or two sentences"},
-  "fastest_check": {"question": "...", "tool_id": "tool_id or null", "query": "query in that tool's language, using only its fields", "fields_used": ["..."], "threshold": "...", "time_box_minutes": 2, "source_tag": "...", "if_positive": "what it means and what to do", "if_negative": "what it means and what to do"},
+  "fastest_check": {"question": "...", "tool_id": "tool_id, lookup id or null", "query": "query in that tool's language, using only its fields", "fields_used": ["..."], "threshold": "...", "time_box_minutes": 2, "source_tag": "...", "if_positive": "what it means and what to do", "if_negative": "what it means and what to do"},
   "containment": [{"action_id": "...", "target": "hostname or system_id; for a revoke the one account or key; for a block the source address", "why": "...", "reset_reason": "for a person's revoke_account, else null", "reset_evidence": "the exact line, else null", "beyond_smaller": "for isolation or a takedown: what a smaller action would miss, else null"}],
   "next_moves": [{"target_system": "system_id", "how": "...", "time_range": "...", "source_tag": "..."}],
   "tempo": {"assessment": "consistent_with_automation|not_consistent|unknown", "tells": ["..."], "check": "one quick tempo check", "family_hint": "optional, only if it changes next_moves"},
@@ -152,6 +155,15 @@ def _policy_line(policy: dict[str, Any] | None) -> str:
         f"{policy.get('posture') or 'normal'}; disruptive actions need "
         f"{policy.get('disruptive_action_proof')}.\n"
     )
+
+
+_ORG_LINES = (
+    "This is an answer from the organisation, a person or a company record, not a log. It "
+    "shows whether something was expected, not what ran. An approval covers only the "
+    "people, systems, data and times it names: say what it leaves out, and check that "
+    "next. A missing record is common and proves nothing either way. If a person, their "
+    "manager or the owner says it was not them, quote that line as owner_denied.\n"
+)
 
 
 def _case_lines(case: dict[str, Any]) -> str:
@@ -243,6 +255,7 @@ def build_prompt(
                 if open_check
                 else ""
             )
+            + (_ORG_LINES if check_result_from == "org" else "")
             + _case_lines(case or {})
             + "\n"
             "Reassess with this result and return the JSON card for the next branch."

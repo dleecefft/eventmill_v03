@@ -1,0 +1,5 @@
+Answer from: asset list
+Question: Which machine is VPN-10-20-250-14?
+Reached by: asset database, looked up by the analyst
+Answered: 2026-12-18 02:03 UTC
+No machine with that name. VPN names are made from the address, so this only says it is not a company laptop on record.

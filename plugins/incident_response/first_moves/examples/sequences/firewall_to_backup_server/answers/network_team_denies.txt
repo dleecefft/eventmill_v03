@@ -1,0 +1,6 @@
+Answer from: network on call
+Question: Is anyone on your team signed in to fw-edge-01 as netadmin?
+Reached by: phone, number from the staff list
+Answered: 2026-12-18 01:55 UTC
+"That was not us. We only manage the firewall from the jump host, 192.0.2.15."
+"There is a second administrator account, breakglass-fw, and I have its password here."

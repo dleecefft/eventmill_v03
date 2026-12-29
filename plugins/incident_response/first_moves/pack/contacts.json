@@ -3,6 +3,17 @@
   "reviewed": "2026-12-22",
   "incident_lead": {"name": "On-call incident lead", "how_to_reach": "SOC bridge line / on-call rota"},
   "change_register": "Check the change and pentest register before treating any 'authorised test' claim as real",
+  "lookups": {
+    "_about": "Where to ask what no log can answer: was this expected, approved, and whose is it. A card can send the analyst here, and the answer goes back with result --from org. Demo placeholders: replace where and typical_minutes with yours, and remove what you do not have.",
+    "change_register": {"name": "Change and pentest register", "answers": "Is this work approved, for whom, on which systems, when", "where": "Change portal, search by host, account and date", "typical_minutes": 5},
+    "person_or_manager": {"name": "The employee or their line manager", "answers": "Was this you, and why", "where": "Call the number in the staff list, never the account in question", "typical_minutes": 15},
+    "staff_list": {"name": "Staff list (HR)", "answers": "Role, team, manager, start and leaving date", "where": "HR portal, HR duty phone out of hours", "typical_minutes": 10},
+    "travel": {"name": "Travel bookings", "answers": "Is the person travelling, where and when", "where": "Travel portal, or the line manager", "typical_minutes": 10},
+    "service_desk": {"name": "Service desk tickets", "answers": "New phone or laptop, password help, access requests", "where": "Service desk queue, search by user", "typical_minutes": 5},
+    "system_owner": {"name": "Owner of the system or account", "answers": "Is this normal for it, and is it your work", "where": "The owner in this file, by phone", "typical_minutes": 15},
+    "vendor": {"name": "Outside provider", "answers": "Is this your work, from which addresses", "where": "The number in the contract, not one in a recent mail", "typical_minutes": 60},
+    "asset_list": {"name": "Asset list", "answers": "What the machine is for, who owns it, is it a test system", "where": "Asset database, search by host name", "typical_minutes": 5}
+  },
   "owners": {
     "portal_owner": {"name": "Portal service owner", "how_to_reach": "Service desk, priority 1"},
     "billing_owner": {"name": "Billing service owner", "how_to_reach": "Service desk, priority 1"},

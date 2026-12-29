@@ -1,0 +1,6 @@
+Answer from: cloud platform on call, owner of n8n-m365-connector
+Question: Did your team add a secret to n8n-m365-connector?
+Reached by: phone, number from the staff list
+Answered: 2026-12-16 03:43 UTC
+"We did not add a secret, and nobody here asked the backup provider for one."
+"The connector files tickets from two shared mailboxes. If you stop it, tickets wait, nothing is lost."

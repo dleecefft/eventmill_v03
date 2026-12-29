@@ -1,0 +1,6 @@
+Answer from: the administrator who uses ops-frederick
+Question: Did you create backup-admin2 and give it administrator access?
+Reached by: phone, number from the staff list
+Answered: 2026-12-17 20:19 UTC
+"I did not create that user, and I have not used a new access key today."
+"There is a second administrator, ops-marit, who can still get in if you change my access."

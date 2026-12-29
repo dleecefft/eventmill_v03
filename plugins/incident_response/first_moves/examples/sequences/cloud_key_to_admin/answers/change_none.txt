@@ -1,0 +1,6 @@
+Answer from: change register
+Question: Is there an approved change for function ec2-init or a new administrator?
+Reached by: change portal, looked up by the analyst
+Answered: 2026-12-17 20:14 UTC
+No change found for ec2-init, backup-admin2 or administrator access since 2026-12-10.
+Urgent changes may be entered the next working day.

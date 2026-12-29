@@ -9,6 +9,7 @@ Usage:
     python scripts/refresh_alert_times.py web_app_to_database
     python scripts/refresh_alert_times.py web_app_to_database --show
     python scripts/refresh_alert_times.py notebook_to_database --minutes-ago 75
+    python scripts/refresh_alert_times.py traveller_new_phone --answers
     python scripts/refresh_alert_times.py my_first.json my_second.txt
 
 A long sequence runs past the present. Those records are written too, and the
@@ -17,6 +18,10 @@ schedule says when each one becomes available, so you can paste it as a live ale
 A record is never released before the evidence in it has happened. To say it
 arrives later than that, because logs are collected or delivered late, set
 available_offset_seconds in sequence.meta.json beside the records.
+
+An answers/ folder beside the records holds what people and company records might
+say. Those move by the same amount and are copied too, but have no place in the
+schedule: paste one when the card asks for it.
 """
 
 from __future__ import annotations
@@ -33,6 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SEQUENCES = ROOT / "plugins/incident_response/first_moves/examples/sequences"
 OUTPUT = ROOT / "workspace/artifacts/fresh_alerts"
 SIDECAR = "sequence.meta.json"
+ANSWERS = "answers"
 BASES = ("reported", "measured", "assumed", "unknown")
 SUFFIXES = {".json", ".txt", ".log", ".csv"}
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -384,6 +390,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--show", action="store_true", help="also print the records, to paste"
     )
+    parser.add_argument(
+        "--answers", action="store_true", help="also print the example answers, to paste"
+    )
     args = parser.parse_args(argv)
     if args.list or not args.records:
         for folder in sorted(p for p in SEQUENCES.iterdir() if p.is_dir()):
@@ -405,6 +414,17 @@ def main(argv: list[str] | None = None) -> int:
     done = refresh(texts, now, args.minutes_ago, start)
     releases = schedule(names, done, sidecar)
 
+    replies: list[Path] = []
+    if len(args.records) == 1 and len({p.parent for p in paths}) == 1:
+        beside = paths[0].parent / ANSWERS
+        if beside.is_dir() and not Path(args.records[0]).is_file():
+            replies = sorted(p for p in beside.iterdir() if p.suffix.lower() in SUFFIXES)
+    year = guess_year(texts, now.year)
+    moved = {
+        p.name: shift(p.read_bytes().decode("utf-8"), done.delta, done.anchor, year)
+        for p in replies
+    }
+
     label = Path(args.records[0]).stem
     out = args.out or OUTPUT / f"{label}_{now:%Y%m%d_%H%M%S}"
     if any((out / p.name).exists() for p in paths):
@@ -412,6 +432,10 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     for path, text in zip(paths, done.texts, strict=True):
         (out / path.name).write_bytes(text.encode("utf-8"))
+    if moved:
+        (out / ANSWERS).mkdir(exist_ok=True)
+        for name, text in moved.items():
+            (out / ANSWERS / name).write_bytes(text.encode("utf-8"))
 
     print(f"First event: {done.anchor} moved to {args.minutes_ago:g} minutes ago (UTC).")
     print(f"Copies in {out}\n")
@@ -432,9 +456,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"    ! {item.warning}")
         if LEFT_BEHIND.search(item.text):
             print("    ! has dates like 12/18/2026, which are not moved")
+    if moved:
+        print(f"\nExample answers, for when a card asks ({out / ANSWERS}):")
+        print("  " + ", ".join(Path(name).stem for name in moved))
     if args.show:
         for item in releases:
             print(f"\n===== {item.name}\n{item.text.rstrip()}")
+    if args.answers:
+        for name, text in moved.items():
+            print(f"\n===== {ANSWERS}/{name}\n{text.rstrip()}")
     return 0
 
 

@@ -1,0 +1,6 @@
+Answer from: asset list
+Question: What is notebook-01 for, and who uses it?
+Reached by: asset database, looked up by the analyst
+Answered: 2026-12-17 18:36 UTC
+notebook-01: data analysis, owner cloud platform team, last reviewed 2026-05-02
+Purpose field: "demo, retire after summer?"

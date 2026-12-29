@@ -1,0 +1,6 @@
+Answer from: change register
+Question: Is there an approved change for a table export from orders on ordersdb-01 through bastion-01?
+Reached by: change portal, looked up by the analyst
+Answered: 2026-12-09 22:31 UTC
+No change found for bastion-01, ordersdb-01, dreyes or bastion_ro since 2026-11-25.
+The DBA team enters routine work once a month, so recent work may be missing.

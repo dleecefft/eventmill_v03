@@ -35,9 +35,10 @@
       "enum": [
         "host",
         "identity",
-        "network"
+        "network",
+        "org"
       ],
-      "description": "Where the analyst says the check result came from (trusted). Only host can justify isolating; identity can support revoking an account the result names. Omitted: the result adds no evidence type."
+      "description": "Where the analyst says the check result came from (trusted). Only host can justify isolating; identity can support revoking an account the result names; org (a person or company record) adds no log evidence, and only a denial in it can release a held action. Omitted: the result adds no evidence type."
     },
     "prior_card": {
       "type": "object",

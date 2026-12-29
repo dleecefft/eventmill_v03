@@ -1,0 +1,6 @@
+Answer from: cloud platform on call, owner of rag-loader
+Question: Is the access key of rag-loader being used from 203.0.113.201 by your team?
+Reached by: phone, number from the staff list
+Answered: 2026-12-17 20:10 UTC
+"We moved the loader to a new runner today, 203.0.113.201 is right."
+"It only reads its bucket. It has no reason to assume a role or change a function."

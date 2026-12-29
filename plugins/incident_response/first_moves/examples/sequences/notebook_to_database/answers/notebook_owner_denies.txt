@@ -1,0 +1,6 @@
+Answer from: cloud platform on call, owner of notebook-01
+Question: Is anyone using a terminal on notebook-01 from 198.51.100.54?
+Reached by: phone, number from the staff list
+Answered: 2026-12-17 18:41 UTC
+"That was not us. Everyone signs in through the staff page, from the office or the VPN."
+"You can isolate it. Two analysts lose unsaved work, no customer is affected."

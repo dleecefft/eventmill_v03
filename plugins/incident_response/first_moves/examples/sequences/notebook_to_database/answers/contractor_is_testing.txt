@@ -1,0 +1,7 @@
+Answer from: change and pentest register
+Question: Is anyone using a terminal on notebook-01 from 198.51.100.54?
+Reached by: change portal, looked up by the analyst
+Answered: 2026-12-17 18:41 UTC
+PT-0419, contractor test of the notebook sign-in page, approved 2026-12-15 by the cloud platform lead
+Names: notebook-01 only, from 198.51.100.54, 2026-12-17 08:00 to 20:00 UTC
+Limits: no reading of stored passwords or keys, no other systems

@@ -1,0 +1,6 @@
+Answer from: dreyes, and the DBA lead
+Question: Did you copy four tables from the orders database through the bastion this evening?
+Reached by: phone, number from the staff list
+Answered: 2026-12-09 22:40 UTC
+No answer from dreyes, voicemail left. The DBA lead is on a flight until tomorrow.
+DBA on call: "I am new here, I do not know what dreyes is working on."

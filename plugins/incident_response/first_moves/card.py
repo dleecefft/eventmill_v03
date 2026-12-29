@@ -79,12 +79,19 @@ CHECK_SOURCES = {
     "host": "host_internal",
     "identity": "identity_confirmed",
     "network": "network_observed",
+    "org": "externally_influenced",
 }
 RESULT_SOURCES = {
     "host": "the machine's own process, file or sensor records",
     "identity": "login, admin or cloud activity logs",
     "network": "firewall, VPN, web access or database logs",
+    "org": "a person or a company record: change register, staff list, travel, owner",
 }
+_ASKS_PEOPLE = re.compile(
+    r"\b(?:ask|call|contact|outreach|phone)\b|\bconfirm\b[^.]{0,30}\bwith\b|\bmanager\b|"
+    r"\bchange (?:record|register|ticket)|\bticket\b|\btravel|\bservice desk\b|\bvendor\b",
+    re.IGNORECASE,
+)
 TEMPO = ("consistent_with_automation", "not_consistent", "unknown")
 VERDICTS = ("intrusion", "attack_attempt", "not_hostile", "unclear")
 CONFIDENCE = ("high", "lower")
@@ -509,6 +516,17 @@ def check_pack(pack: dict[str, Any], now: datetime | None = None) -> list[str]:
     owners = pack["contacts"].get("owners", {})
     if not pack["contacts"].get("incident_lead"):
         gaps.append("contacts: no incident_lead")
+    if not lookups(pack):
+        gaps.append(
+            "contacts: no 'lookups', so a card cannot say where to ask whether work was "
+            "approved or expected"
+        )
+    for name, place in lookups(pack).items():
+        missing = [k for k in ("name", "answers", "where") if not place.get(k)]
+        if missing:
+            gaps.append(f"contacts: lookup {name} has no {', '.join(missing)}")
+        if name in tools:
+            gaps.append(f"contacts: lookup {name} has the same id as a query tool")
     for action_id, a in acts.items():
         if not a.get("procedure"):
             gaps.append(f"action {action_id}: no procedure steps")
@@ -1898,6 +1916,7 @@ def case_so_far(
     prior_card: Any,
     pack: dict[str, Any],
     facts: dict[str, Any] | None = None,
+    check_result_from: str | None = None,
 ) -> dict[str, Any]:
     """What the case already holds as a new input arrives, before anyone judges it."""
     prior = prior_card if isinstance(prior_card, dict) else {}
@@ -1908,7 +1927,9 @@ def case_so_far(
         value = old.get(key)
         return value if isinstance(value, list) else []
 
-    evidence = alert_text + ("\n" + check_result if check_result else "")
+    from_org = check_result_from == "org"
+    logged = None if from_org else check_result
+    evidence = alert_text + ("\n" + logged if logged else "")
     credentials = [
         link["credential"]
         for s in systems_by_id(pack).values()
@@ -1925,16 +1946,16 @@ def case_so_far(
     sightings = sightings or [seen(alert_text)]
     alert = is_alert(check_result)
     shared = None
-    if check_result:
-        now_seen = seen(check_result)
+    if logged:
+        now_seen = seen(logged)
         shared = caselib.same_act(now_seen, sightings) if alert else None
         sightings = [*sightings, now_seen][-8:]
     staff = [n for n in held("staff") if isinstance(n, str)]
     on_server = [n for n in held("on_server") if isinstance(n, str)]
     on_server = _uniq([*on_server, *caselib.server_logins(evidence)], 8)
     confirmed = list(facts.get("confirmed_accounts") or [])
-    if check_result:
-        confirmed += parse_alert(check_result, pack)["confirmed_accounts"]
+    if logged:
+        confirmed += parse_alert(logged, pack)["confirmed_accounts"]
     staff = _uniq([*staff, *on_server, *[a for a in confirmed if is_person(a)]], 8)
     last = prior.get("fastest_check")
     last = _text(last.get("question")) if isinstance(last, dict) else None
@@ -1942,6 +1963,9 @@ def case_so_far(
         check_result
         and len(check_result.strip()) <= 200
         and _NOT_RUN.search(check_result)
+    ) or (
+        from_org
+        and (caselib.nobody_answered(check_result) or caselib.written_reply(check_result))
     )
     advised = [
         a
@@ -1975,7 +1999,34 @@ def open_question(prior_card: Any, check_result: str | None) -> str | None:
     return _text(check.get("question"))
 
 
-def reset_shown(item: dict[str, Any], evidence: str, check_result: str | None) -> bool:
+def lookups(pack: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Where the organisation answers what no log can: is this expected, and whose is it."""
+    found = pack["contacts"].get("lookups")
+    return {
+        k: v
+        for k, v in (found.items() if isinstance(found, dict) else ())
+        if isinstance(v, dict)
+    }
+
+
+def _carried(prior_card: Any, systems: dict[str, Any]) -> list[str]:
+    """What the last card was about, which an answer from the organisation leaves standing."""
+    prior = prior_card if isinstance(prior_card, dict) else {}
+    names = [prior.get("host")]
+    for item in _objects(prior.get("containment")) + [
+        w for w in _objects(prior.get("withheld")) if w.get("ready")
+    ]:
+        target = item.get("target")
+        names += systems[target].get("hostnames", []) if target in systems else [target]
+    return _uniq([n for n in names if isinstance(n, str) and n], 24)
+
+
+def reset_shown(
+    item: dict[str, Any],
+    evidence: str,
+    check_result: str | None,
+    from_org: bool = False,
+) -> bool:
     """Whether the reply names a reason for the reset and quotes evidence that exists.
 
     One more alert is not the answer to a check, so it can only show exposure.
@@ -1985,6 +2036,8 @@ def reset_shown(item: dict[str, Any], evidence: str, check_result: str | None) -
     needs_check = RESET_REASONS.get(str(item.get("reset_reason")))
     quote = flat(item.get("reset_evidence"))
     if needs_check is None or len(quote) < 12:
+        return False
+    if from_org and needs_check and not caselib.denial(item.get("reset_evidence")):
         return False
     if needs_check:
         return not is_alert(check_result) and quote in flat(check_result)
@@ -2142,10 +2195,17 @@ def validate_card(
     unknown_policy = policy_value(pack, "unknown_target")
     floor_policy = policy_value(pack, "contain_on_sight_floor")
     facts = facts or parse_alert(alert_text, pack)
-    evidence_text = alert_text + ("\n" + check_result if check_result else "")
+    # An answer from the organisation says whether something was expected. It is not a
+    # log, so it adds no evidence and no targets, and takes none of either away.
+    from_org = bool(check_result) and check_result_from == "org"
+    carried = _carried(prior_card, systems) if from_org else []
+    logged = "\n".join(carried) if from_org else check_result
+    evidence_text = alert_text + ("\n" + logged if logged else "")
     contained = [c for c in (contained or []) if isinstance(c, str) and c.strip()]
     card["facts"] = facts
-    case = case_so_far(alert_text, check_result, prior_card, pack, facts)
+    case = case_so_far(
+        alert_text, check_result, prior_card, pack, facts, check_result_from
+    )
     asked_before = list(case["open_questions"])
     case["open_questions"] = caselib.close_answered(
         asked_before, card.pop("answered", None), check_result
@@ -2198,7 +2258,22 @@ def validate_card(
         and ORIGIN_RANK[rule["signal_origin"]] < ORIGIN_RANK[ceiling]
     ):
         ceiling = rule["signal_origin"]
-    if check_result:
+    if from_org:
+        before = (prior_card or {}).get("assessment")
+        before = before.get("evidence_origin") if isinstance(before, dict) else None
+        if before in ORIGIN_RANK:
+            ceiling = claimed = before
+        if (
+            caselib.written_reply(check_result)
+            and assessment["verdict"] == "not_hostile"
+            and assessment["confidence"] == "high"
+        ):
+            assessment["confidence"] = "lower"
+            notes.append(
+                "confidence lowered: a written reply can come from whoever holds the "
+                "account. Call back on a number from the staff list"
+            )
+    elif check_result:
         shown = CHECK_SOURCES.get(check_result_from or "")
         short = len(check_result.strip()) <= 200
         if short and _NOT_RUN.search(check_result):
@@ -2258,7 +2333,10 @@ def validate_card(
             fc["zone_note"] = unzoned
             notes.append("the alert gives no time zone; the check's times may be off")
         tid = fc.get("tool_id")
-        if tid and tid not in tools:
+        fc["lookup"] = lookups(pack).get(tid) if tid else None
+        if fc["lookup"]:
+            fc["tool_note"] = None
+        elif tid and tid not in tools:
             fc["tool_note"] = f"tool '{tid}' is {NOT_IN_PREP}"
             notes.append(f"check tool '{tid}' is {NOT_IN_PREP}")
         elif tid:
@@ -2297,8 +2375,8 @@ def validate_card(
     confirmed_accounts = list(facts["confirmed_accounts"])
     evidence_hosts = [h for _, h in found] + list(facts["hosts"])
     source_ips = set(facts["src_ips"])
-    if check_result:
-        more = parse_alert(check_result, pack)
+    if logged:
+        more = parse_alert(logged, pack)
         evidence_hosts += more["hosts"]
         evidence_accounts += more["accounts"]
         source_ips.update(more["src_ips"])
@@ -2315,6 +2393,15 @@ def validate_card(
         and i.get("action_id") in acts
         and action_scope(i["action_id"], acts[i["action_id"]]) == "account"
     ]
+    if from_org:
+        justified_accounts += [
+            str(w["target"])
+            for w in _objects((prior_card or {}).get("withheld"))
+            if w.get("ready")
+            and w.get("target")
+            and w.get("action_id") in acts
+            and action_scope(w["action_id"], acts[w["action_id"]]) == "account"
+        ]
     evidence_accounts += justified_accounts
     if card.get("host") and _named_in(card["host"], evidence_text):
         evidence_hosts.append(card["host"])
@@ -2659,7 +2746,7 @@ def validate_card(
             or item.get("confirm_with")
             or (item.get("lockout_risk") and not proof_first)
             or any(_same_account(account, a) for a in already_reset)
-            or reset_shown(item, evidence_text, check_result)
+            or reset_shown(item, evidence_text, check_result, from_org)
         ):
             continue
 
@@ -2711,9 +2798,10 @@ def validate_card(
     elif not is_fallback:
         shown_proof, refused = caselib.proof_shown(
             claimed_proof,
-            [t for t in (check_result, alert_text) if t],
+            [t for t in (None if from_org else check_result, alert_text) if t],
             None if is_alert(check_result) else check_result,
             case["staff"],
+            from_org,
         )
         case["proof"] = shown_proof or case["proof"]
         if refused and not case["proof"]:
@@ -2736,7 +2824,7 @@ def validate_card(
                 for n in [*case["staff"], *([item["target"]] if is_person(item["target"]) else [])]
             )
             if is_reset and (
-                reset_shown(item, evidence_text, check_result)
+                reset_shown(item, evidence_text, check_result, from_org)
                 or any(_same_account(item["target"], a) for a in already_reset)
             ):
                 continue
@@ -3022,7 +3110,13 @@ def validate_card(
                 "Leave containment as it is; paste the result for the next branch"
             )
 
-        fc["result_from"] = productlib.result_from(fc, pack, card.get("system_id"))
+        asked = f"{fc.get('question') or ''} {fc.get('query') or ''}"
+        people = not fc.get("tool_id") and _ASKS_PEOPLE.search(asked)
+        fc["result_from"] = (
+            "org"
+            if fc.get("lookup") or people
+            else productlib.result_from(fc, pack, card.get("system_id"))
+        )
 
     tempo = card.get("tempo") or {}
     if tempo.get("assessment") not in TEMPO:
@@ -3144,7 +3238,7 @@ def _ask_lines(
             f"   {'Or ask' if staff else 'ASK NOW'}: {', '.join(dict.fromkeys(calls))}"
             + ("" if staff else ". Is this expected work?")
         )
-    out.append("   Paste the answer with: result --from identity <what they said>")
+    out.append("   Paste the answer with: result --from org <who said what, and how you reached them>")
     if any(w["hold"] == "proof" for w in held):
         out.append(
             f"   No answer in {ask_minutes(pack)} min: {lead} decides. Waiting never turns "
@@ -3319,9 +3413,22 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     )
     if fc:
         out.append(f"   Q: {fc.get('question', '')}")
-        out.append(
-            f"   In: {fc.get('tool_id') or 'no tool in prep, use whatever log answers the question'}  [{fc.get('execution_status')}]"
-        )
+        place = fc.get("lookup") or {}
+        if place:
+            took = place.get("typical_minutes")
+            out.append(
+                f"   Ask: {place.get('name', fc['tool_id'])}, {place.get('where', '')}"
+                + (f" (usually {took} min)" if took else "")
+                + f"  [{fc.get('execution_status')}]"
+            )
+        elif fc.get("result_from") == "org":
+            out.append(
+                f"   Ask: a person or a company record, not a log  [{fc.get('execution_status')}]"
+            )
+        else:
+            out.append(
+                f"   In: {fc.get('tool_id') or 'no tool in prep, use whatever log answers the question'}  [{fc.get('execution_status')}]"
+            )
         for line in str(fc.get("query", "")).splitlines() or [""]:
             out.append(f"     {line}")
         if fc.get("schema_note"):
@@ -3347,7 +3454,7 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             out.append(f"   Then paste what you found with: result --from {source}")
             out.append(
                 f"   (this check reads {RESULT_SOURCES[source]}; if yours came from "
-                "elsewhere, say host, identity or network)"
+                "elsewhere, say host, identity, network or org)"
             )
         else:
             out.append("   Then paste what you found with: result --from <who recorded it>")

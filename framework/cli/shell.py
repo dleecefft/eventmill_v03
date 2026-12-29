@@ -3993,7 +3993,9 @@ class EventMillShell(cmd.Cmd):
                                    lines); it ends like an alert paste does
           result <one line>        e.g. result no child processes in 60 minutes
           result --from host ...   the evidence came from the host's own logs (or
-                                   identity: sign-in logs, network: network logs);
+                                   identity: sign-in logs, network: network logs,
+                                   org: a person or company record, such as a change
+                                   register, travel booking or the system's owner);
                                    without it the result cannot justify isolating
           result --contained portal-web-01 ...
                                    what is contained now
@@ -4028,8 +4030,8 @@ class EventMillShell(cmd.Cmd):
             flag = re.match(r"--from(?:[\s=-]+(\S+))?\s*(.*)$", raw, re.S)
             if flag:
                 origin, raw = (flag.group(1) or "").lower(), flag.group(2).strip()
-                if origin not in ("host", "identity", "network"):
-                    print("  Use --from host, --from identity or --from network.")
+                if origin not in ("host", "identity", "network", "org"):
+                    print("  Use --from host, --from identity, --from network or --from org.")
                     return
                 continue
             if not names:

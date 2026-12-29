@@ -1,0 +1,6 @@
+Answer from: portal service owner
+Question: Is there an authorised test or a release on portal-web-01 now?
+Reached by: phone, number from the staff list
+Answered: 2026-12-01 14:12 UTC
+"That was not us. We have no release today and nobody on my team works on that server by hand."
+"If you isolate it, customers cannot sign in to the portal. The call centre can take over, tell them first."

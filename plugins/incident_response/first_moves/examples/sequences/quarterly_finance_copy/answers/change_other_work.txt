@@ -1,0 +1,7 @@
+Answer from: change register
+Question: Is there an approved change for a table export from orders on ordersdb-01 through bastion-01?
+Reached by: change portal, looked up by the analyst
+Answered: 2026-12-09 22:31 UTC
+Closest match: CHG-20518, weekly refunds report, approved 2026-12-04 by the DBA lead
+Names: dreyes, bastion-01, table refunds only, output to the reporting share
+Nothing in it about orders, order_lines or tax_codes, or about a storage bucket

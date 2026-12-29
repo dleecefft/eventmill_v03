@@ -1,0 +1,6 @@
+Answer from: change register
+Question: Is there approved work on mspbackup-connector or application roles?
+Reached by: change portal, looked up by the analyst
+Answered: 2026-12-16 03:29 UTC
+No change found for mspbackup-connector, n8n-m365-connector or directory roles in the last 30 days.
+The provider is not asked to register its own maintenance here.

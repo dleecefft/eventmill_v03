@@ -1,0 +1,6 @@
+Answer from: dreyes, and the DBA lead
+Question: Did you copy four tables from the orders database through the bastion this evening?
+Reached by: phone, number from the staff list
+Answered: 2026-12-09 22:36 UTC
+dreyes: "Yes, that is me. It is the quarterly finance extract, I took it over from htanaka."
+DBA lead: "I asked for it. It goes to the finance archive bucket and nowhere else."

@@ -1,0 +1,5 @@
+Search result: has this happened before, and where did the login come from?
+Source: PostgreSQL log archive, VPN log
+Search run: 2026-12-09 23:05:00 UTC
+PostgreSQL log archive: the same 4 tables copied by bastion_ro from bastion-01 on 2026-09-09, 2026-06-10 and 2026-03-11, 1.5 to 1.7 GB each time, by login htanaka
+VPN log: 10.20.250.31 was assigned to dreyes at 21:58 UTC, from the home address range used since 2026-12-01, MFA passed

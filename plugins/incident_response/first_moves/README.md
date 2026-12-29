@@ -13,8 +13,8 @@ orchestration decision tree or the SOC case assistant.
 - A **revoke** names one key, role, session or account, never a whole system or
   cloud account. If the name is not known, finding it is the next check.
 - A **block** needs one external address the evidence identifies as the source.
-- **Say where a check result came from**: `result --from host`, `identity` or
-  `network`. Without it the result cannot justify isolating.
+- **Say where a check result came from**: `result --from host`, `identity`,
+  `network` or `org`. Without it the result cannot justify isolating.
 - A **completed sign-in** or admin change can support revoking that account.
 - The alert source is read from its label or leading fields only. An unknown
   source is named on the card; map it under `alert_sources` in `tools.json`.
@@ -59,7 +59,7 @@ orchestration decision tree or the SOC case assistant.
 - **Two-step reset for a person's account (0.4.1).** End the sessions first, run a few
   checks, and reset the password only when evidence calls for it. The card shows the
   reset as SECOND STEP with what releases it. If the user denies the activity, paste that:
-  `result --from identity the user says they did not sign in`. Administrators, service, stored and
+  `result --from org the user said by phone: that was not me`. Administrators, service, stored and
   application accounts are reset without waiting. An own pack needs
   `"first_step": "end_sessions"` on `revoke_account`. ADR 0003, decision 6.
 - **Conditional Access blocks come last (0.4.2).** For accounts: end sessions, reset,
@@ -73,6 +73,9 @@ orchestration decision tree or the SOC case assistant.
   holds with no labels at all. ADR 0003, decision 8.
 - **Alerts in any order (0.5.0).** Questions stay open for the case until answered, and one
   act seen by two systems counts once. ADR 0006, decision 8.
+- **Answers from people and records (0.6.0).** `result --from org` takes a change record, a
+  travel booking or what the owner said. It adds no log evidence. A missing record releases
+  nothing, a denial can. Each example sequence has a `WALKTHROUGH.md` with answers to swap.
 - **Postures (0.5.0).** Each organisation sets how careful to be on normal days and in
   `high_alert` or `sensitive_period`: `alert --posture high_alert`. See step 3 of the prep.
 - Limit: `--from host` counts for that one card. Say it again on the next result.
@@ -179,7 +182,7 @@ design so the tool works before any prep:
 |---|---|
 | `tools.json` | What you can query (v0.4: name a product and its tables come from `products/`) and what you may do (actions with approver, preserve-first note, procedure) |
 | `systems.json` | Important systems: hostnames, exposure, stack, data, what they talk to (and whether credentials sit on the host), peer group, crown jewel, permitted actions, owner |
-| `contacts.json` | Incident lead, owners, where authorised tests are registered |
+| `contacts.json` | Incident lead, owners, where authorised tests are registered, and `lookups` (v0.6): where to ask whether work was approved or expected |
 | `rules.json` | Contain-on-sight rows: stage, signal origin, default decision, keywords, fastest check, action, source; and the containment budget |
 | `observation_constraints.json` (optional, v0.3.3) | How late and how completely evidence can be seen on each observation path. Not sent to the model |
 | `policy.json` (optional, v0.2) | Contain-on-sight floor (`off`, `host_telemetry`, `any_match`), what to do with targets the pack does not know (`contain_unless_protected`, `hold_for_lead`, `allowlist_only`), what releases a disruptive action, how long to wait for an answer, named postures, default block duration |

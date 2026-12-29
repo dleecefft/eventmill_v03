@@ -179,7 +179,7 @@ class FirstMoves:
     def metadata(self) -> dict[str, Any]:
         return {
             "tool_name": "first_moves",
-            "version": "0.5.0",
+            "version": "0.6.0",
             "pillar": "incident_response",
         }
 
@@ -353,7 +353,8 @@ class FirstMoves:
         card = None
         reason = "no model connected" if llm is None else "model use turned off"
 
-        evidence = f"{alert_text}\n{check_result}" if check_result else alert_text
+        logged = None if check_result_from == "org" else check_result
+        evidence = f"{alert_text}\n{logged}" if logged else alert_text
         if use_llm:
             prompt = promptlib.build_prompt(
                 alert_text,
@@ -372,7 +373,12 @@ class FirstMoves:
                 policy=pack.get("policy"),
                 open_check=cardlib.open_question(prior_card, check_result),
                 case=cardlib.case_so_far(
-                    alert_text, check_result, prior_card, pack, facts
+                    alert_text,
+                    check_result,
+                    prior_card,
+                    pack,
+                    facts,
+                    check_result_from,
                 ),
                 prior_card=prior_card,
                 check_result=check_result,
@@ -401,7 +407,7 @@ class FirstMoves:
         if card is None:
             mode = "fallback"
             card = cardlib.fallback_card(
-                alert_text, pack, reason or "model reply unusable", check_result
+                alert_text, pack, reason or "model reply unusable", logged
             )
             if refusal:
                 card["_source"]["refusal"] = refusal
@@ -410,7 +416,7 @@ class FirstMoves:
             obslib.annotate(
                 card,
                 pack,
-                f"{alert_text}\n{check_result or ''}",
+                f"{alert_text}\n{logged or ''}",
                 datetime.now(UTC),
                 prior_card,
             )

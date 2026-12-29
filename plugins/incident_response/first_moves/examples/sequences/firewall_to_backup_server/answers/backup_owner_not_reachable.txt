@@ -1,0 +1,5 @@
+Answer from: server and endpoint on call, owner of backup-01
+Question: Is anyone reading stored passwords on backup-01, or moving the backup software?
+Reached by: phone, number from the staff list
+Answered: 2026-12-18 02:29 UTC
+No answer, two calls, voicemail left. The rota shows a shift change at 02:00.

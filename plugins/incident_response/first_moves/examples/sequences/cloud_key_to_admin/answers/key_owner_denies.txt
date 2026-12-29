@@ -1,0 +1,6 @@
+Answer from: cloud platform on call, owner of rag-loader
+Question: Is the access key of rag-loader being used from 203.0.113.201 by your team?
+Reached by: phone, number from the staff list
+Answered: 2026-12-17 20:10 UTC
+"That was not us. The loader runs on one server, 192.0.2.40, and only reads its bucket."
+"It can be stopped. The assistant answers from old documents until it runs again."

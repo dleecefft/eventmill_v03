@@ -1,0 +1,5 @@
+Answer from: DBA on call, owner of etl-01
+Question: Did your team add an SSH key and a scheduled job on etl-01?
+Reached by: phone, number from the staff list
+Answered: 2026-12-01 14:31 UTC
+No answer, the line is busy. The same person is on the subscriber database call.

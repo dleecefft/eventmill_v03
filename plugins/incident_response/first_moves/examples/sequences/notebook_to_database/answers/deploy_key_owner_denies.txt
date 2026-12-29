@@ -1,0 +1,6 @@
+Answer from: cloud platform on call, owner of the deploy key
+Question: Are the parallel logins by deploy on bastion-01 a release of yours?
+Reached by: phone, number from the staff list
+Answered: 2026-12-17 19:41 UTC
+"We did not start a release tonight. Releases come from one server, 192.0.2.40."
+"Changing that key stops releases until morning, nothing else."

@@ -137,7 +137,7 @@ def annotate(
                 "proves nothing: run it again then"
             )
     check = card.get("fastest_check")
-    if isinstance(check, dict):
+    if isinstance(check, dict) and check.get("result_from") != "org":
         check["observation"] = _visibility(card, check, pack, evidence, now)
 
 

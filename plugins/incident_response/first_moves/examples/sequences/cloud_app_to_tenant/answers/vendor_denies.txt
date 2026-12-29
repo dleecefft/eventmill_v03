@@ -1,0 +1,5 @@
+Answer from: the backup provider, duty engineer
+Question: Is mspbackup-connector signing in from 203.0.113.128, and is the directory work yours?
+Reached by: phone, number in the contract
+Answered: 2026-12-16 03:36 UTC
+"That was not us. Our service signs in from 192.0.2.64 to 192.0.2.79 only, and we have not changed anything for your tenant this week."

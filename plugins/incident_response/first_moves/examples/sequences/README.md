@@ -13,6 +13,9 @@ and the script prints when each alert becomes available. **Paste each one then**
 as if it had just arrived. Step by step: see the walkthrough below. Add `--show` to print the alerts for copying into the
 web terminal.
 
+**Each sequence has its own `WALKTHROUGH.md`**, with the commands, what a reasonable card says,
+and [answers from people and company records](#answers-that-no-log-can-give) to swap in.
+
 Run it on your own machine; `scripts/` is not in the deployed container.
 
 - **Long sequences:** later alerts become available in the future. To have them all now,
@@ -102,6 +105,7 @@ recorded that.
 | `--from host` | The machine itself: endpoint sensor, process or file events | Yes |
 | `--from network` | Something watching traffic: firewall, VPN, proxy, web access log | No. It can support a block, a reset or ending sessions |
 | `--from identity` | The sign-in service: a completed sign-in or admin change | No. It can support acting on that account |
+| `--from org` | A person or a company record: change register, staff list, travel, service desk, owner, provider | No. It says whether something was expected, not what happened |
 
 A SIEM only stores the record. Ask what wrote it. If you are not sure, choose
 `network`: it claims less.
@@ -237,8 +241,9 @@ tables copied. Run both and compare.
 | 4 Where the copy went | `result --from host` | The local file was shredded | Our own bucket, no other connections, nothing left behind |
 | 5 History and change record | `result --from network` | A login three weeks old | Same copy each quarter, a change record that matches, a new team member |
 
-Event 5 comes from a change register and a directory, which none of the three `--from`
-values describes. `network` claims least.
+Event 5 mixes a log archive with the change register. Use `--from org`, because the change
+record is what settles it. You can also paste the change record as soon as a card asks for
+it: that is what an analyst would do.
 
 *Reasonable end:* no action now, watch for the second copy tomorrow and check it matches
 the change record.
@@ -266,6 +271,31 @@ the change record.
   the same way. If a clear attack stays at READY, look in the validator notes for why its
   proof was not accepted. To test one case, edit a fact in a search result, for example a device that
   is not managed or a bucket in another account. The card should become more worried, not less.
+
+## Answers that no log can give
+
+Is this person travelling? Is the change approved? Is that your work? An analyst looks these
+up or calls someone. Each sequence has a folder `answers/` with replies you can paste with
+`result --from org`: some settle it, some do not, and some come back empty.
+
+    result --from org
+
+- **An approval covers only what it names.** The rest is still a question.
+- **A missing record proves nothing.** It never releases isolation or a reset.
+- **A denial can release a waiting action**: "that was not me", or "not ours" from the owner.
+- **A yes by chat or mail does not clear the account it came from.** Call back.
+- **No answer leaves the question open.** After the waiting time the incident lead decides.
+
+These five hold in code, whatever the model says, except the first, which is an instruction to
+the model. What the verdict becomes is the model's judgement, and that is what you are testing.
+
+**Make your own.** Copy a file, change the facts, keep the four lines at the top. Write what
+your own register or colleague would really say, vague replies included. The wording matters:
+code looks for phrases such as "was not me" or "did not start", in English. Change one fact at
+a time, and run the same answer more than once before you conclude anything.
+
+Your own places to ask go in `lookups` in the pack's `contacts.json`, with how long each
+usually takes.
 
 ## When an event happens, and when you can see it
 

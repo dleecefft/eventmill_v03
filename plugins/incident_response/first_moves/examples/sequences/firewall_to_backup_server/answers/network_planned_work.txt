@@ -1,0 +1,7 @@
+Answer from: change register, then network on call
+Question: Is anyone on your team signed in to fw-edge-01 as netadmin?
+Reached by: phone, number from the staff list
+Answered: 2026-12-18 01:55 UTC
+CHG-20561, firewall software update on fw-edge-01, approved 2026-12-15, window 2026-12-18 01:30 to 03:00 UTC
+Names: a colleague from the network team, account netadmin, configuration backup first
+Network on call: "They are doing it from home tonight, so the address could be theirs. The VPN is not part of it."
