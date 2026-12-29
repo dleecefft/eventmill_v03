@@ -96,7 +96,9 @@ reasons and copies the line that shows it, and that line is in the evidence:
 - the user or their manager says it was not them;
 - a check that could have cleared the user went against them.
 
-The number of alerts never releases it (ADR 0006, decision 7). The user signing in again
+One more alert is not the answer to a check, so an alert can only show that the password
+was exposed. When an alert arrives instead of the answer, the card and the prompt keep the
+question open. The number of alerts never releases the reset (ADR 0006, decision 7). The user signing in again
 is expected and does not count. Code checks that the quoted line exists, not that the
 model read it correctly.
 
@@ -105,6 +107,18 @@ not an administrator, service, stored or application account. Those are reset wi
 waiting, because the damage is greater or ending sessions does not stop them. The risk
 accepted: an attacker who holds the password and can pass MFA may return until the reset.
 A pack switches this off by removing `first_step` from `revoke_account`.
+
+### 7. A Conditional Access block is the third level, not the first
+
+For accounts and applications the order is: end sessions, reset the credential, and only
+then block an address through Conditional Access. Decision 2 is about a control made to be
+updated, such as a firewall. A Conditional Access policy is nested JSON that also governs
+other people's access: a change can break something else and is harder to undo.
+
+The pack marks such a control with `last_resort` and the reason. Code then lists it last,
+never calls it a candidate for automation, and holds the block until the analyst says the
+account is dealt with (`--contained <account>`, given once its credential has changed) and
+the address appears in what was seen since. Firewall blocks are unchanged.
 
 ## What is built
 

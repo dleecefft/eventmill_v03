@@ -283,8 +283,10 @@ def disruption_option(
         "layer": control.get("layer"),
         "soc_can_change": soc,
         "owner": control.get("owner") or system.get("owner"),
+        "last_resort": control.get("last_resort") or None,
         "automation_candidate": (
             soc
+            and not control.get("last_resort")
             and control.get("automatable") is True
             and action.get("reversible") is True
             and action.get("disruption") == "low"
@@ -314,9 +316,10 @@ def disruption_options(pack: dict[str, Any], sid: str | None) -> list[dict[str, 
     return sorted(
         found,
         key=lambda o: (
+            bool(o.get("last_resort")),
             order.index(acts[o["action_id"]].get("disruption"))
             if acts[o["action_id"]].get("disruption") in order
-            else len(order)
+            else len(order),
         ),
     )
 
@@ -332,6 +335,12 @@ def options_for_prompt(pack: dict[str, Any], text: str) -> dict[str, Any]:
                 else (
                     f"{o['name']}, "
                     + ("SOC can change" if o["soc_can_change"] else "owner must change")
+                    + (
+                        ". LAST RESORT, only after sessions were ended and the "
+                        "credential reset"
+                        if o.get("last_resort")
+                        else ""
+                    )
                     if o["state"] == "available"
                     else {"none": "not possible"}.get(o["state"], "not recorded")
                 )
@@ -1723,6 +1732,10 @@ RESET_WHEN = (
     "manager says it was not them, a check that could clear them goes against them, or "
     "the password is seen to be exposed. The user signing in again is expected"
 )
+LAST_WHEN = (
+    "the account's sessions ended and its credential reset (send the next evidence with "
+    "--contained and the account), and this address still seen after that"
+)
 _SERVICE_NAME = re.compile(r"^(?:svc|service|srv|sa|app|bot)(?:[-_.]|$)", re.I)
 
 
@@ -1734,8 +1747,39 @@ def is_person(name: str) -> bool:
     return not _SERVICE_NAME.match(short[0] if "@" in name else short[1])
 
 
+_EXPOSED = re.compile(
+    r"dump|phish|spray|brute|guess|stole|steal|leak|expos|harvest|keylog|lsass|"
+    r"credential theft|(?:many|multiple|repeated|\d{2,}) (?:failed|failures)",
+    re.IGNORECASE,
+)
+_ALERT_TITLE = {"alert", "alertname", "detectname", "title", "rule", "alertdisplayname"}
+_ALERT_LEVEL = {"severity", "severityname", "priority", "alertseverity"}
+
+
+def is_alert(text: str | None) -> bool:
+    """Another alert, as opposed to the answer to a check."""
+    obj = _json_alert(text or "")
+    top = obj[0] if isinstance(obj, list) and obj else obj
+    if isinstance(top, dict):
+        keys = {_key(k) for k in top}
+        return bool(keys & _ALERT_TITLE and keys & _ALERT_LEVEL)
+    head = [ln for ln in (text or "").splitlines() if ln.strip()][:3]
+    return any(re.match(r"\s*(?:alert|severity)\s*:", ln, re.I) for ln in head)
+
+
+def open_question(prior_card: Any, check_result: str | None) -> str | None:
+    """The last card's check, when what came back was another alert."""
+    check = prior_card.get("fastest_check") if isinstance(prior_card, dict) else None
+    if not isinstance(check, dict) or not is_alert(check_result):
+        return None
+    return _text(check.get("question"))
+
+
 def reset_shown(item: dict[str, Any], evidence: str, check_result: str | None) -> bool:
-    """Whether the reply names a reason for the reset and quotes evidence that exists."""
+    """Whether the reply names a reason for the reset and quotes evidence that exists.
+
+    One more alert is not the answer to a check, so it can only show exposure.
+    """
 
     def flat(value: Any) -> str:
         return " ".join(str(value or "").lower().split())
@@ -1744,7 +1788,9 @@ def reset_shown(item: dict[str, Any], evidence: str, check_result: str | None) -
     quote = flat(item.get("reset_evidence"))
     if needs_check is None or len(quote) < 12:
         return False
-    return quote in flat(check_result if needs_check else evidence)
+    if needs_check:
+        return not is_alert(check_result) and quote in flat(check_result)
+    return quote in flat(evidence) and bool(_EXPOSED.search(quote))
 
 
 def lockout_risk(
@@ -2421,6 +2467,29 @@ def validate_card(
             withheld.append(dict(item, ready=True, needs=f"needs one of: {RESET_WHEN}"))
             notes.append(f"{item['action_id']} on {account} waits: sessions first")
 
+    # A block through a last-resort control is the third level, after ending sessions
+    # and resetting. The analyst says the account is dealt with, with --contained, and
+    # the address must be in what was seen since.
+    done = [
+        c
+        for c in contained
+        if any(_same_account(c, a) for a in evidence_accounts)
+    ]
+    latest = check_result if check_result else alert_text
+    for item in list(kept):
+        reason_last = (item.get("through") or {}).get("last_resort")
+        if (
+            not reason_last
+            or action_scope(item["action_id"], acts[item["action_id"]]) != "edge"
+            or (done and _named_in(item["target"], latest))
+        ):
+            continue
+        kept.remove(item)
+        withheld.append(
+            dict(item, ready=True, last_resort=reason_last, needs=f"needs {LAST_WHEN}")
+        )
+        notes.append(f"{item['action_id']} on {item['target']} is a last resort here")
+
     # Contain-on-sight floor (policy.json); off by default.
     floor_rule = rule if contain_on_sight(rule) else None
     if floor_rule is None:
@@ -2516,6 +2585,7 @@ def validate_card(
     # The most easily reversed step goes first; nothing else has to wait for it.
     kept.sort(
         key=lambda i: (
+            bool((i.get("through") or {}).get("last_resort")),
             action_scope(i["action_id"], acts[i["action_id"]]) != "edge",
             acts[i["action_id"]].get("keeps_credential") is not True,
         )
@@ -2602,6 +2672,7 @@ def validate_card(
         ),
     }
 
+    open_check = open_question(prior_card, check_result)
     step = 1
     prior_summary = None
     if isinstance(prior_card, dict):
@@ -2617,6 +2688,7 @@ def validate_card(
         "check_result_summary": _first_lines(check_result) if check_result else None,
         "check_result_label": ANALYST_REPORTED if check_result else None,
         "check_result_from": check_result_from if check_result else None,
+        "open_check": open_check,
     }
 
     # Next moves.
@@ -2749,6 +2821,8 @@ def _options_lines(card: dict[str, Any], owners: dict[str, Any]) -> list[str]:
             text = "protected, never"
         elif o["state"] == "available":
             text = _through(o, owners)
+            if o.get("last_resort"):
+                text = f"last resort. {text}"
             if o["automation_candidate"]:
                 text += ". Reversible: candidate for automation"
         else:
@@ -2807,6 +2881,8 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     if branch.get("step", 1) > 1:
         out.append(f" Branch {branch['step']}, after your check ({ANALYST_REPORTED}):")
         out.append(f"   {branch.get('check_result_summary') or ''}")
+        if branch.get("open_check"):
+            out.append(f" ! That was another alert. Still unanswered: {branch['open_check']}")
         if branch.get("prior_summary"):
             out.append(f"   Previous card: {branch['prior_summary']}")
     out.append(f" Alert: {card.get('alert_summary', '')}")
@@ -2856,7 +2932,9 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     out.append("")
     label = (
         "run after ending the sessions, helps decide whether the reset is needed"
-        if any(w.get("ready") for w in card.get("withheld", []))
+        if any(
+            w.get("ready") and not w.get("last_resort") for w in card.get("withheld", [])
+        )
         else "run after acting, supports a release review"
         if contain
         else "most likely to change the assessment"
@@ -2997,6 +3075,11 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         if not w.get("ready"):
             continue
         label = acts.get(w["action_id"], {}).get("label", w["action_id"])
+        if w.get("last_resort"):
+            out.append(f"   - LAST RESORT, not yet: {label}: {w['target']}")
+            out.append(f"     Why last: {w['last_resort']}")
+            out.append(f"     It needs {LAST_WHEN}")
+            continue
         out.append(f"   - SECOND STEP, not yet: {label}: {w['target']}")
         out.append(f"     Do it when {RESET_WHEN}")
         if w.get("through"):

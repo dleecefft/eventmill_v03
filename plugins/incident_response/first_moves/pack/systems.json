@@ -3,10 +3,10 @@
   "reviewed": "2026-12-22",
   "_own_addresses": "Your public address ranges. An address in here is never offered for blocking; private ranges need no entry.",
   "own_addresses": ["192.0.2.0/24"],
-  "_controls": "The places where a disruption is actually made. layer: 4 or 4-7 for network protection. soc_can_change: the SOC can update it itself. automatable: it has an API the SOC may call. owner: who changes it when the SOC cannot; the system's owner if left out. Each system's 'disruption' names the control for every action, or \"none\" when that action is not possible there.",
+  "_controls": "The places where a disruption is actually made. layer: 4 or 4-7 for network protection. soc_can_change: the SOC can update it itself. automatable: it has an API the SOC may call. owner: who changes it when the SOC cannot; the system's owner if left out. last_resort: why this control is used only after the account's sessions were ended and its credential reset; leave it out for a normal control. Each system's 'disruption' names the control for every action, or \"none\" when that action is not possible there.",
   "controls": {
     "edge_policy": {"name": "Edge firewall policy", "layer": "4-7", "soc_can_change": true, "automatable": true, "owner": "network_team"},
-    "conditional_access": {"name": "Entra Conditional Access named locations (not third-party or multi-tenant apps)", "layer": "7", "soc_can_change": false, "automatable": true, "owner": "identity_team"},
+    "conditional_access": {"name": "Entra Conditional Access named locations (not third-party or multi-tenant apps)", "layer": "7", "soc_can_change": false, "automatable": false, "owner": "identity_team", "last_resort": "A policy change, not a firewall rule: it can break other access the policy controls, and it is harder to undo"},
     "edr": {"name": "Defender XDR device isolation", "soc_can_change": true, "automatable": true},
     "identity_admin": {"name": "Active Directory and Entra ID", "soc_can_change": false, "automatable": true, "owner": "identity_team"},
     "cloud_sessions": {"name": "Entra ID session sign-out (users, not applications)", "soc_can_change": true, "automatable": true, "owner": "identity_team"},

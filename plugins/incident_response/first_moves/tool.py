@@ -179,7 +179,7 @@ class FirstMoves:
     def metadata(self) -> dict[str, Any]:
         return {
             "tool_name": "first_moves",
-            "version": "0.4.1",
+            "version": "0.4.2",
             "pillar": "incident_response",
         }
 
@@ -362,6 +362,7 @@ class FirstMoves:
                     ),
                 ),
                 policy=pack.get("policy"),
+                open_check=cardlib.open_question(prior_card, check_result),
                 prior_card=prior_card,
                 check_result=check_result,
                 check_result_from=check_result_from,

@@ -1,0 +1,9 @@
+Search result: which device made this sign-in, and how was it approved?
+Source: Microsoft Entra ID, SigninLogs
+Search run: 2026-12-10 17:24:00 UTC
+User: p.lindqvist@corp.example
+Device in the sign-in from 203.0.113.77: LT-0417, Entra joined, managed, compliant
+Same device ID in the last 90 days: 61 days with sign-ins, all by this user
+Sign-ins from 203.0.113.77 by any other user: 0
+Sign-ins by this user from any other address since 17:12 UTC: 0
+MFA at 17:12:41 UTC: approved in the Authenticator app on a phone registered 2025-03-11

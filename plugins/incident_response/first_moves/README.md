@@ -62,6 +62,11 @@ orchestration decision tree or the SOC case assistant.
   `result --from identity the user says they did not sign in`. Administrators, service, stored and
   application accounts are reset without waiting. An own pack needs
   `"first_step": "end_sessions"` on `revoke_account`. ADR 0003, decision 6.
+- **Conditional Access blocks come last (0.4.2).** For accounts: end sessions, reset,
+  then a policy change. Mark any control like it with `last_resort` and a reason in
+  `systems.json`. The block opens when you give `--contained <account>` after the reset
+  and the address still shows up. If you paste another alert instead of the check's
+  answer, the card says the question is still unanswered. ADR 0003, decision 7.
 - Limit: `--from host` counts for that one card. Say it again on the next result.
 
 ## Version 0.2: a decision tree built on the fly (2026-12-19)

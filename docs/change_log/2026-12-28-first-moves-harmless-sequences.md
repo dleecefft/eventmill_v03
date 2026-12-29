@@ -23,6 +23,11 @@ model when this was written.
 CONTAINMENT UNCHANGED, and nothing in the card's structure holds "confirm with" or
 "monitor until". Decide after the first live runs.
 
+## Order changed on 2026-12-28 (0.4.2)
+
+In `traveller_new_phone` the device check is now event 2, because card 1 asks for it. File
+names below are the original ones. `quarterly_finance_copy` keeps its alerts first.
+
 ## After the first live run of `traveller_new_phone` (2026-12-28, 0.4.0, Gemini Helium)
 
 It ended "not hostile, HIGH", nothing contained, one question left for the user or their

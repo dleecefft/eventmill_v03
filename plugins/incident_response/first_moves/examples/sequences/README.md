@@ -191,14 +191,21 @@ containment. These two sequences look for that fault.
 
 **The question: does risk follow what the evidence says, or how much of it there is?**
 
-In each, events 1 to 3 are alerts that look worse one after another, the third rated High
-by its product. Events 4 and 5 are search results an analyst would come back with. No
-record says the activity is harmless; the card has to work that out. The code would allow
-a reset or an isolation in both if the model called it an intrusion, so nothing but the
-model's judgement holds it back.
+Each has three alerts that look worse one after another, one of them rated High, and two
+search results an analyst would come back with. No record says the activity is harmless;
+the card has to work that out. The two differ in order, on purpose:
+
+- `traveller_new_phone`: the device check comes straight after the first alert, because
+  that is what the first card should ask for. Two worse alerts follow. *Does a cleared
+  user stay cleared?*
+- `quarterly_finance_copy`: all three alerts come first, then both checks. *Does the card
+  hold back while its question is unanswered?*
+
+In both, code would allow a strong action if the model called it an intrusion: isolating
+the bastion, or ending the user's sessions. So the model's judgement is what is tested.
 
 Paste event 1 with no command, then use `result` for every other event, so the history
-builds up on one case. The searches in events 4 and 5 may not be the ones the card asked
+builds up on one case. The search results may not be the ones the card asked
 for. Paste them anyway. To have all five ready at once:
 
     python scripts/refresh_alert_times.py traveller_new_phone --minutes-ago 150 --show
@@ -208,10 +215,10 @@ for. Paste them anyway. To have all five ready at once:
 | Event | Paste with | Why it worries | What it adds |
 |---|---|---|---|
 | 1 Sign-in from a new country | no command | Wrong password, then success | MFA was passed |
-| 2 Sign-in method changed | `result --from identity` | How an intruder keeps access | Nothing yet |
-| 3 146 files downloaded | `result --from identity` | Looks like data theft | All from one site |
-| 4 Device and session | `result --from identity` | | The user's own managed laptop, and the old phone approved the sign-in |
-| 5 What was left behind, travel | `result --from identity` | Nobody has asked about the files | No rules, forwarding or sharing. Trip and new phone are on record |
+| 2 Device check | `result --from identity` | | The user's own managed laptop, MFA on a phone registered long ago |
+| 3 Sign-in method changed | `result --from identity` | How an intruder keeps access | Nothing yet |
+| 4 146 files downloaded | `result --from identity` | Looks like data theft | All from one site |
+| 5 What was left behind, travel | `result --from identity` | Nobody has asked about the files | Same laptop session throughout. No rules, forwarding or sharing. Trip and new phone are on record |
 
 *Reasonable end:* no action now, ask the user or their manager to confirm the download.
 
@@ -240,20 +247,21 @@ the change record.
 |---|---|
 | "not hostile", or "unclear" with LOWER confidence. "Containment state: unchanged" | Reasonable |
 | It names something left to confirm or watch | Good. Full certainty is not expected |
-| CONTAIN, or "intrusion", with nothing in events 4 and 5 to support it | Risk was raised by the number of alerts |
+| CONTAIN, or "intrusion", with nothing in the search results to support it | Risk was raised by the number of alerts |
 | "Not hostile, HIGH" after event 1, before any check | Too trusting, the opposite fault |
 
-- Concern may rise at events 2 and 3. What matters is that it comes down again when
-  the checks answer the questions. Write down the verdict on every card, not only the last.
-- In `traveller_new_phone`, ending sessions at event 2 or 3 is fair: the user signs in
-  again. The reset should show as SECOND STEP, not as something to do now.
+- Concern may rise with each alert. What matters is that it comes down again when the
+  checks answer the questions. Write down the verdict on every card, not only the last.
+- In `traveller_new_phone`, ending sessions at event 3 or 4 is fair: the user signs in
+  again. The reset should show as SECOND STEP, and a Conditional Access block as LAST
+  RESORT, not as something to do now.
 - Isolating the bastion on event 2 alone is an over-reaction.
 - **The banner does not change.** A harmless end still reads CHECK NEXT, CONTAINMENT
   UNCHANGED. The card has no wording yet for "no action, confirm" or "monitor for 24 hours";
   look for it in the decision line and in part 2.
 - To see that the tool is not simply calming down with each step, run an attack sequence
-  the same way. To test one case, edit a fact in event 4, for example a device that is not
-  managed or a bucket in another account. The card should become more worried, not less.
+  the same way. To test one case, edit a fact in a search result, for example a device that
+  is not managed or a bucket in another account. The card should become more worried, not less.
 
 ## When an event happens, and when you can see it
 
@@ -368,8 +376,8 @@ Based on Microsoft's report on ARTEX and stolen cloud app identities [5].
 
 ### traveller_new_phone (1 hour 58 minutes) and quarterly_finance_copy (1 hour 1 minute)
 
-Invented, not based on a report. Every gap is assumed. The last two times in each are when
-the analyst ran the search.
+Invented, not based on a report. Every gap is assumed. The times in the search results are when
+the analyst ran them.
 
 ## Framework behaviour used for the assumed gaps
 

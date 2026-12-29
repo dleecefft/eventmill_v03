@@ -79,7 +79,7 @@ in again, and it buys time for checks. The reset waits until reset_reason is one
 "back_on_other_device" (after the sessions were ended, a new one from a device that is \
 not the user's; the user signing in again is expected), "user_denied" (the user or \
 their manager says it was not them), "not_cleared" (a check that could have cleared the \
-user went against them). Copy the line that shows it into reset_evidence, word for \
+user went against them; one more alert is not a check). Copy the line that shows it into reset_evidence, word for \
 word. Unusual activity alone, however much of it, is none of these. While the reset \
 waits, keep the harmless explanation in uncertainty and pick a check that could clear \
 the user as well as confirm the intrusion. Reset any other account without waiting.
@@ -88,7 +88,9 @@ kept by that system's experts, and the analyst often cannot reset it. Say "confi
 with device SME" for an appliance, or "confirm with system SME" for anything else, \
 about rotation options and alternate admin accounts; never tell the analyst to \
 change it.
-- Actions run side by side. Blocking the source never waits for a reset. If the \
+- An option marked LAST RESORT comes after ending sessions and resetting the \
+credential have both been done and failed. Do not propose it before.
+- Actions run side by side. Blocking the source at a firewall never waits for a reset. If the \
 attacker administers the device that does the blocking, say to check the block is \
 still there after the reset.
 - Never isolate every member of a peer_group at once.
@@ -146,6 +148,7 @@ def build_prompt(
     check_result: str | None = None,
     check_result_from: str | None = None,
     contained: list[str] | None = None,
+    open_check: str | None = None,
 ) -> str:
     tag = secrets.token_hex(4)
     note = f"\nAnalyst note (trusted): {analyst_note.strip()}\n" if analyst_note else ""
@@ -188,7 +191,16 @@ def build_prompt(
             f"{check_result.strip()}\n"
             f"END CHECK RESULT {ctag}\n"
             f"Where it came from (trusted, from the analyst): "
-            f"{check_result_from or 'not stated, so it does not show execution'}\n\n"
+            f"{check_result_from or 'not stated, so it does not show execution'}\n"
+            + (
+                "This is another alert, not the answer to the previous check (code-"
+                f"derived). Still unanswered: {open_check}\nKeep the harmless "
+                "explanation open, and ask that check again unless another one now "
+                "matters more.\n"
+                if open_check
+                else ""
+            )
+            + "\n"
             "Reassess with this result and return the JSON card for the next branch."
         )
     else:

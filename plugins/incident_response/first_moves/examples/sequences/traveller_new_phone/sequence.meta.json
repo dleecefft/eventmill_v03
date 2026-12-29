@@ -11,23 +11,23 @@
       "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
     },
     {
-      "file": "02_mfa_method_changed.json",
+      "file": "02_device_check.txt",
+      "evidence_window_end_offset_seconds": 712,
+      "available_offset_seconds": 712,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "03_mfa_method_changed.json",
       "evidence_window_end_offset_seconds": 1254,
       "available_offset_seconds": 1254,
       "availability_basis": "assumed",
       "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
     },
     {
-      "file": "03_many_files_downloaded.json",
+      "file": "04_many_files_downloaded.json",
       "evidence_window_end_offset_seconds": 4627,
       "available_offset_seconds": 4627,
-      "availability_basis": "assumed",
-      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
-    },
-    {
-      "file": "04_device_and_session_check.txt",
-      "evidence_window_end_offset_seconds": 5992,
-      "available_offset_seconds": 5992,
       "availability_basis": "assumed",
       "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
     },
