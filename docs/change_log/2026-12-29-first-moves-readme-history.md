@@ -7,6 +7,9 @@ confidence: contain, then investigate" (0.2) was still there, although since 0.5
 takedown and resets also need proof. The root README still described the 0.1 card, "CONTAIN NOW
 or CHECK FIRST". Both now describe 0.6.0 only.
 
+`examples/WORKFLOW.md` was brought up to 0.6.0 the same day, by running its eight alerts through
+the current code with scripted replies. `help alert` no longer says "contain now or check first".
+
 The old text is below, word for word. **Do not follow it as instructions.**
 
 | Old statement | Now |

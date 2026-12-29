@@ -61,7 +61,7 @@ contained is released.
 | CONTAIN, THEN INVESTIGATE | At least one action passed every gate |
 | CHECK NEXT, ACTIONS READY | Actions are prepared but not proven |
 | ASK FIRST, ACTIONS READY | As above, and an employee may be behind the activity: ask them, their manager or the owner |
-| CHECK NEXT + EDGE BLOCK | Block the address, leave the host alone, run the check |
+| CHECK NEXT + EDGE BLOCK | Block the address now and run the check. The host waits; its isolation may be listed as READY |
 | CHECK NEXT, CONTAINMENT UNCHANGED | Nothing to contain on this evidence |
 | NO ASSESSMENT, ESCALATE | No usable model reply after one retry, or `--no-llm`: a card from the pack rules only |
 
@@ -262,5 +262,5 @@ reads them: `docs/specs/first_moves_observation_profiles.md`.
 |---|---|
 | `examples/sequences/README.md` | Seven alert sequences with walkthroughs and answers to swap in. Start here |
 | `examples/policies/README.md` | Choosing policy settings and postures |
-| `examples/WORKFLOW.md` | Single-alert cases. Written for 0.2, so it does not cover proof or READY actions |
+| `examples/WORKFLOW.md` | Eight single alerts and the card each one gives, with and without proof |
 | [ADR 0002](../../../docs/adr/0002-the-model-assesses-code-authorises.md), [0003](../../../docs/adr/0003-disruption-options-before-recommendations.md), [0006](../../../docs/adr/0006-a-person-in-every-turn.md) | Why it is built this way |

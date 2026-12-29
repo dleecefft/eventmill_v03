@@ -3910,7 +3910,7 @@ class EventMillShell(cmd.Cmd):
     )
 
     def do_alert(self, arg: str) -> None:
-        """Paste an alert and get First Moves: contain now or check first, in seconds.
+        """Paste an alert; get an assessment, the next check, and what to do now or hold.
 
         In the incident_response pillar you can simply paste the alert at the
         prompt: a multi-line paste is read as one alert, never as commands.
