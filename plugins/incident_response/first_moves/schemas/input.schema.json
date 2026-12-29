@@ -50,6 +50,10 @@
       },
       "description": "Hosts or systems already contained (trusted, from the analyst). A lower-confidence card keeps them contained and never proposes a release."
     },
+    "posture": {
+      "type": "string",
+      "description": "Named posture from policy.json whose settings apply to this card (trusted, from the analyst), for example high_alert. Omitted: the pack's own posture, normally 'normal'."
+    },
     "use_llm": {
       "type": "boolean",
       "default": true,

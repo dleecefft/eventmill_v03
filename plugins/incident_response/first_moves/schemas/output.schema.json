@@ -256,7 +256,7 @@
           "items": {
             "type": "object"
           },
-          "description": "Actions that wait for the check: each carries 'needs', what evidence would justify it. 'ready' marks a second step: the first step is under containment."
+          "description": "Actions that wait for the check: each carries 'needs', what evidence would justify it. 'ready' marks a second step: the first step is under containment. 'hold' marks an action that is ready and waits for proof ('proof') or for a call to the employee ('ask')."
         },
         "disruption": {
           "type": "object",
@@ -293,6 +293,10 @@
         },
         "policy": {
           "type": "object"
+        },
+        "case": {
+          "type": "object",
+          "description": "What the case remembers between cards: open_questions, proof (the accepted line that shows an attacker, or null), staff (employees seen signing in), advised (actions earlier cards recommended), same_act, and seen (times and names, used to spot one act reported twice)."
         }
       }
     },
@@ -327,7 +331,10 @@
       "description": "check_pack only. Normalised observation profiles; null means unknown, never zero. See docs/specs/first_moves_observation_profiles.md."
     },
     "response_gap": {
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "check_pack only. How many responses each collection option leaves time for, per path and overall. example is true when it rests on the shipped invented values."
     },
     "gaps": {
@@ -431,6 +438,13 @@
           ]
         }
       }
+    },
+    "calibration": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "check_pack: every response setting for each posture, in plain words."
     }
   }
 }

@@ -72,15 +72,25 @@ def test_five_steps_change_nothing_when_the_judgement_stays_low(folder, verdict)
 @pytest.mark.parametrize("folder", CASES)
 def test_an_early_alarm_does_not_stick_once_the_checks_clear_it(folder):
     cards = walk(folder, ["unclear", "intrusion", "intrusion", "unclear", "not_hostile"])
-    assert cards[2]["containment"]
+    assert cards[2]["containment"] or cards[2]["withheld"]
     for card in cards[3:]:
         assert card["containment"] == []
         assert card["state"]["change"] == "unchanged"
 
 
-@pytest.mark.parametrize("folder", CASES)
-def test_code_would_allow_containment_so_the_judgement_is_what_is_tested(folder):
-    assert walk(folder, ["intrusion"] * 5)[-1]["containment"]
+def test_a_wrong_judgement_at_most_ends_the_travellers_sessions():
+    for card in walk("traveller_new_phone", ["intrusion"] * 5):
+        assert [i["action_id"] for i in card["containment"]] == ["end_sessions"]
+
+
+def test_a_wrong_judgement_never_disrupts_the_finance_copy():
+    """Live run of 2026-12-29: the bastion was isolated on the second alert."""
+    for card in walk("quarterly_finance_copy", ["intrusion"] * 5):
+        assert card["containment"] == []
+        assert {w["action_id"] for w in card["withheld"] if w["ready"]} == {
+            "edr_isolate_host",
+            "revoke_account",
+        }
 
 
 @pytest.mark.parametrize("folder", CASES)

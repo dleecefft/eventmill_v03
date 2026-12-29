@@ -42,6 +42,19 @@ and criteria in the pack fit the evidence. Friction counts: blocking a source th
 sent a known attack signature at alert volume is a fair response before any \
 exploit worked. Never propose an action the pack protects against for that target. \
 Never propose releasing containment.
+   The smallest action that works comes first. For isolation or a takedown, say in \
+beyond_smaller what ending sessions, a reset or a block would miss; if nothing, do not \
+propose it.
+   High confidence alone does not release isolation, a takedown or a reset. Code also \
+needs proof: the exact line that shows an attacker, with one reason: "attacker_code" \
+(their code ran, such as a web server starting a shell), "attacker_channel" (a \
+connection or listener for them), "spread" (the same activity on more systems), \
+"used_from_elsewhere" (a stored key or application account used from a place it does not \
+run), "access_added" (an account, key or role they created), "owner_denied" or \
+"not_cleared" (only from the answer to a check). Reading a stored password, copying \
+data, a new login or one more alert is not proof: staff do these too. Without proof, set \
+it to null and still propose the action: the card shows it as ready, and the check \
+should be what settles it. If an employee may have done it, ask them or their manager.
 6. Ask what this foothold can reach in ten minutes: credentials readable on the \
 host, peers on the same stack, the crown jewel over a known flow. Isolating a host \
 does not stop credentials already taken: revoke them. A configuration, backup or \
@@ -82,7 +95,7 @@ their manager says it was not them), "not_cleared" (a check that could have clea
 user went against them; one more alert is not a check). Copy the line that shows it into reset_evidence, word for \
 word. Unusual activity alone, however much of it, is none of these. While the reset \
 waits, keep the harmless explanation in uncertainty and pick a check that could clear \
-the user as well as confirm the intrusion. Reset any other account without waiting.
+the user as well as confirm the intrusion. Any other account needs proof, as in step 5.
 - An embedded account (local to an appliance, or stored in a system's settings) is \
 kept by that system's experts, and the analyst often cannot reset it. Say "confirm \
 with device SME" for an appliance, or "confirm with system SME" for anything else, \
@@ -115,9 +128,11 @@ Reply with ONE JSON object and nothing else, in this shape:
   "system_id": "system_id from the pack or null",
   "host": "hostname from the alert or null",
   "assessment": {"verdict": "intrusion|attack_attempt|not_hostile|unclear", "confidence": "high|lower", "observations": ["what in the evidence supports the verdict, at most 4"], "uncertainty": ["what could make it wrong, at most 3"], "evidence_origin": "host_internal|network_observed|identity_confirmed|externally_influenced"},
+  "proof": {"reason": "one of the reasons in step 5, or null", "evidence": "the exact line, or null"},
+  "answered": [{"question": "Q1", "evidence": "the exact line that answers it"}],
   "decision": {"value": "contain_now|check_first", "reason": "one or two sentences"},
   "fastest_check": {"question": "...", "tool_id": "tool_id or null", "query": "query in that tool's language, using only its fields", "fields_used": ["..."], "threshold": "...", "time_box_minutes": 2, "source_tag": "...", "if_positive": "what it means and what to do", "if_negative": "what it means and what to do"},
-  "containment": [{"action_id": "...", "target": "hostname or system_id; for a revoke the one account or key; for a block the source address", "why": "...", "reset_reason": "for a person's revoke_account, else null", "reset_evidence": "the exact line, else null"}],
+  "containment": [{"action_id": "...", "target": "hostname or system_id; for a revoke the one account or key; for a block the source address", "why": "...", "reset_reason": "for a person's revoke_account, else null", "reset_evidence": "the exact line, else null", "beyond_smaller": "for isolation or a takedown: what a smaller action would miss, else null"}],
   "next_moves": [{"target_system": "system_id", "how": "...", "time_range": "...", "source_tag": "..."}],
   "tempo": {"assessment": "consistent_with_automation|not_consistent|unknown", "tells": ["..."], "check": "one quick tempo check", "family_hint": "optional, only if it changes next_moves"},
   "look_elsewhere": "one check on a crown jewel not involved, or null",
@@ -133,8 +148,35 @@ def _policy_line(policy: dict[str, Any] | None) -> str:
         "POLICY (trusted): contain-on-sight floor "
         f"{policy.get('contain_on_sight_floor')}; unknown targets "
         f"{policy.get('unknown_target')}; default block "
-        f"{policy.get('block_duration_default')}.\n"
+        f"{policy.get('block_duration_default')}; posture "
+        f"{policy.get('posture') or 'normal'}; disruptive actions need "
+        f"{policy.get('disruptive_action_proof')}.\n"
     )
+
+
+def _case_lines(case: dict[str, Any]) -> str:
+    """What code knows about the case so far (trusted)."""
+    out = ""
+    questions = case.get("open_questions") or []
+    if questions:
+        listed = "; ".join(f"Q{n}: {q}" for n, q in enumerate(questions, 1))
+        out += (
+            f"OPEN QUESTIONS in this case: {listed}\nIf this input answers one, list it in "
+            "answered with the line that does.\n"
+        )
+    if case.get("same_act"):
+        out += (
+            "This alert covers the same moment and names as evidence already seen ("
+            + ", ".join(case["same_act"])
+            + "). It is probably the same act recorded by a second system: count it once.\n"
+        )
+    if case.get("staff"):
+        out += (
+            f"SIGNED-IN EMPLOYEE (code-derived): {', '.join(case['staff'])}. They may be "
+            "doing their job. Only their answer, their manager's or the owner's can prove "
+            "otherwise.\n"
+        )
+    return out
 
 
 def build_prompt(
@@ -149,6 +191,7 @@ def build_prompt(
     check_result_from: str | None = None,
     contained: list[str] | None = None,
     open_check: str | None = None,
+    case: dict[str, Any] | None = None,
 ) -> str:
     tag = secrets.token_hex(4)
     note = f"\nAnalyst note (trusted): {analyst_note.strip()}\n" if analyst_note else ""
@@ -200,6 +243,7 @@ def build_prompt(
                 if open_check
                 else ""
             )
+            + _case_lines(case or {})
             + "\n"
             "Reassess with this result and return the JSON card for the next branch."
         )

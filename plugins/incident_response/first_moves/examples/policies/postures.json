@@ -1,0 +1,25 @@
+{
+  "_about": "One pack, three speeds. Careful on normal days, faster when threat intelligence says you are a target, and most careful when an outage costs most. Use one with alert --posture high_alert, or set posture here with an 'until' date inside the posture. The values are examples: your incident lead and system owners decide them.",
+  "contain_on_sight_floor": "off",
+  "unknown_target": "hold_for_lead",
+  "disruptive_action_proof": "evidence",
+  "ask_minutes": 15,
+  "block_duration_default": "24h",
+  "posture": "normal",
+  "postures": {
+    "high_alert": {
+      "when": "Threat intelligence names us or our sector, or a peer is under attack",
+      "approved_by": "incident_lead",
+      "until": null,
+      "unknown_target": "contain_unless_protected",
+      "ask_minutes": 5
+    },
+    "sensitive_period": {
+      "when": "Quarter end, a launch or a change freeze",
+      "approved_by": "incident_lead",
+      "until": null,
+      "unknown_target": "hold_for_lead",
+      "ask_minutes": 10
+    }
+  }
+}

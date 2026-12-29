@@ -32,6 +32,7 @@
       "disruption": "high",
       "approver": "analyst",
       "reversible": true,
+      "undo": "Release the host from isolation in the same console, then check its services came back",
       "time_to_effect": "under 1 minute",
       "preserve_first": "Isolation keeps memory; do not power off",
       "procedure": [
@@ -53,6 +54,7 @@
       "disruption": "medium",
       "approver": "analyst",
       "reversible": true,
+      "undo": "The old password or key stays dead. Give the new one to its owner and to every system that stores it, then check those systems work",
       "time_to_effect": "under 5 minutes",
       "preserve_first": "Export the account's last hour of audit trail first if it takes under a minute",
       "procedure": [
@@ -83,6 +85,7 @@
       "disruption": "high",
       "approver": "incident_lead",
       "reversible": true,
+      "undo": "Start the service again using the site runbook",
       "time_to_effect": "minutes",
       "preserve_first": "Snapshot the host before stopping services",
       "procedure": [
@@ -100,6 +103,7 @@
       "needs": "The traffic must pass through a network protection device the SOC can update, such as a layer 4-7 firewall, WAF or proxy. If it does not, as with most SaaS services, act on the account instead",
       "stops": "That source reaching our edge for the block period; friction only, the attacker can rotate addresses in seconds",
       "disruption": "low",
+      "undo": "Remove the address from the deny list, or let the block expire",
       "default_duration": "24h",
       "approver": "analyst",
       "reversible": true,

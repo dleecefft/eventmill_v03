@@ -179,7 +179,7 @@ class FirstMoves:
     def metadata(self) -> dict[str, Any]:
         return {
             "tool_name": "first_moves",
-            "version": "0.4.2",
+            "version": "0.5.0",
             "pillar": "incident_response",
         }
 
@@ -245,9 +245,10 @@ class FirstMoves:
 
         if action == "check_pack":
             return self._check_pack(pack, pack_dir)
+        pack, posture_notes = cardlib.with_posture(pack, payload.get("posture"))
         if action == "pack_template":
             return self._pack_template(pack_dir, Path(payload["output_dir"]))
-        return self._respond(payload, context, pack, pack_dir)
+        return self._respond(payload, context, pack, pack_dir, posture_notes)
 
     def _check_pack(self, pack: dict[str, Any], pack_dir: Path) -> ToolResult:
         gaps = cardlib.check_pack(pack)
@@ -259,6 +260,11 @@ class FirstMoves:
             f"{len(gaps)} gap(s)" if gaps else "No gaps found.",
         ]
         lines += [f"  - {g}" for g in gaps]
+        settings = cardlib.calibration(pack)
+        lines += [
+            "Response settings. Agree these with the incident lead and system owners:",
+            *settings,
+        ]
         response_gap = obslib.response_gap(pack)
         if response_gap:
             lines += obslib.render_gap(response_gap)
@@ -268,6 +274,7 @@ class FirstMoves:
                 "action": "check_pack",
                 "pack_dir": str(pack_dir),
                 "gaps": gaps,
+                "calibration": settings,
                 "observation_profiles": obslib.profiles(pack),
                 "response_gap": response_gap,
                 "visualization": "\n".join(lines),
@@ -323,6 +330,7 @@ class FirstMoves:
         context: Any,
         pack: dict[str, Any],
         pack_dir: Path,
+        posture_notes: list[str] | None = None,
     ) -> ToolResult:
         started = time.monotonic()
         alert_text, err = self._read_alert(payload)
@@ -363,6 +371,9 @@ class FirstMoves:
                 ),
                 policy=pack.get("policy"),
                 open_check=cardlib.open_question(prior_card, check_result),
+                case=cardlib.case_so_far(
+                    alert_text, check_result, prior_card, pack, facts
+                ),
                 prior_card=prior_card,
                 check_result=check_result,
                 check_result_from=check_result_from,
@@ -405,6 +416,7 @@ class FirstMoves:
             )
         except Exception as exc:  # noqa: BLE001 - advice about delay never costs a card
             notes.append(f"observation delay not shown ({type(exc).__name__})")
+        notes = [*(posture_notes or []), *notes]
         usage = model_usage(calls)
         text = cardlib.render_card(card, notes, pack)
         elapsed = round(time.monotonic() - started, 2)

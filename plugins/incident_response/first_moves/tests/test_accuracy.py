@@ -24,6 +24,7 @@ from .test_contract import (
     good_card,
     pairs,
     waf_card,
+    with_policy,
 )
 from .test_contract import _tool_mod as tool_mod
 
@@ -34,7 +35,9 @@ RECORDED = json.loads(
 
 @pytest.fixture
 def pack():
-    return cardlib.load_pack(tool_mod.DEFAULT_PACK_DIR)
+    """The demo pack with proof switched off: these tests cover the other gates."""
+    loaded = cardlib.load_pack(tool_mod.DEFAULT_PACK_DIR)
+    return with_policy(loaded, disruptive_action_proof="model_confidence")
 
 
 @pytest.fixture
@@ -61,8 +64,39 @@ def check(pack, alert, *items, **kw):
     return cardlib.validate_card(card, alert, pack, **kw)
 
 
-def replay(tool, name):
-    reply = json.dumps(RECORDED[name])
+# The line in each real alert that shows an attacker. The replies were recorded before
+# proof was asked for, so the tests add what a current reply has to quote.
+PROOF_LINES = {
+    "01_firewall_admin_login.txt": (
+        "used_from_elsewhere", 'user="svc-ldapsync" group="vpn-staff"'),
+    "03_backup_server_credentials.json": (
+        "attacker_code", "powershell.exe -NoProfile -EncodedCommand"),
+    "04_iis_worker_process.json": ("attacker_code", "w3wp.exe"),
+    "07_service_principal_admin.json": ("access_added", "Global Administrator"),
+    "08_secrets_read_burst.txt": ("used_from_elsewhere", "11 distinct"),
+    "09_lambda_to_admin.json": ("access_added", "AdministratorAccess"),
+    "10_notebook_container.json": ("attacker_code", "/terminal/ws"),
+    "11_bastion_parallel_sessions.txt": ("used_from_elsewhere", "6 source addresses"),
+    "12_automation_credential_export.txt": ("attacker_code", "n8n export:credentials"),
+    "13_ci_workflow_secrets.json": ("attacker_code", "workflow"),
+    "14_developer_workstation_package.json": ("attacker_code", "node"),
+    "15_checkout_file_added.json": ("attacker_code", ".php"),
+    "17_assistant_tool_call.json": ("used_from_elsewhere", "198.51.100.7"),
+}
+
+
+def quoted(name):
+    """The first whole line of the alert that holds the proof."""
+    reason, part = PROOF_LINES[name]
+    line = next(ln for ln in example(f"ai_attacks/{name}").splitlines() if part in ln)
+    return {"reason": reason, "evidence": line.strip().rstrip(",")}
+
+
+def replay(tool, name, proven=True):
+    recorded = dict(RECORDED[name])
+    if proven and name in PROOF_LINES:
+        recorded["proof"] = quoted(name)
+    reply = json.dumps(recorded)
     data = tool.execute(
         {"alert_text": example(f"ai_attacks/{name}")}, ctx(FakeLLM(reply))
     ).result
@@ -920,7 +954,7 @@ class TestReviewOfAlertOne:
     @pytest.mark.parametrize("policy", ["hold_for_lead", "allowlist_only"])
     def test_a_credential_in_the_pack_is_in_prep(self, pack, policy):
         strict = copy.deepcopy(pack)
-        strict["policy"] = {"unknown_target": policy}
+        strict["policy"].update(unknown_target=policy)
         out, _ = check(strict, FORTI, revoke("svc-ldapsync"), revoke("netadmin"))
         assert pairs(out) == [("revoke_account", "svc-ldapsync")]
 

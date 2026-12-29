@@ -120,6 +120,33 @@ never calls it a candidate for automation, and holds the block until the analyst
 account is dealt with (`--contained <account>`, given once its credential has changed) and
 the address appears in what was seen since. Firewall blocks are unchanged.
 
+### 8. Confidence alone never disrupts, and no label is needed for that
+
+Isolation, takedown and resets stay READY, not advised, until one of these holds:
+
+- The model quotes a line that shows an attacker, for a reason on a fixed list. Code
+  checks that the line is in the evidence.
+- When the host's own log shows an employee signing in, a line that could be their work
+  is not enough. They, their manager or the owner must answer.
+- The organisation chose otherwise: a system its owner pre-approved, a contain-on-sight
+  floor, or a posture.
+
+If nobody answers in time, the incident lead decides. Waiting never becomes containment.
+Ending a person's server sessions also waits for that call, because it stops what is
+running in them. Ending cloud sign-ins and firewall blocks do not wait. When the verdict
+drops, the card lists what earlier cards advised and how to undo it.
+
+Labels only loosen this. A tool that is safe only after everything is labelled is not
+safe on the day it is installed.
+
+### 9. The organisation decides how careful to be, for normal days and for others
+
+There is no right setting for everyone. `policy.json` holds the settings and named
+postures, such as `high_alert` or `sensitive_period`, each changing only what it lists.
+A posture is chosen in the file with an end date, or for one case with `--posture`.
+`check_pack` prints every setting for each posture in plain words, and says when
+`unknown_target` was never decided. This is a calibration step, not a default to inherit.
+
 ## What is built
 
 | Part | State on 2026-12-26 |

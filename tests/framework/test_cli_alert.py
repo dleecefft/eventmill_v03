@@ -222,6 +222,15 @@ class TestResult:
         assert runs[1]["payload"]["contained"] == ["portal-web-01"]
         assert runs[1]["payload"]["check_result"] == "no child processes in 60 minutes"
 
+    def test_a_posture_lasts_for_the_case_until_changed(self, shell, monkeypatch, capsys):
+        runs = _spy_run(shell, monkeypatch)
+        shell.onecmd("alert --posture high_alert --no-llm php-fpm shell on portal-web-01")
+        shell.onecmd("result --no-llm --from host nothing new")
+        shell.onecmd("result --from host --posture normal --no-llm nothing new")
+        assert [r["payload"]["posture"] for r in runs] == ["high_alert", "high_alert", "normal"]
+        assert runs[1]["payload"]["check_result"] == "nothing new"
+        assert "Posture: high alert" in capsys.readouterr().out
+
     @pytest.mark.parametrize(
         "line",
         [

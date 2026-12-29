@@ -38,6 +38,13 @@ done, what it is guessing, or what is still waiting. Only the people working it 
    `quarterly_finance_copy`). We do not assume a model filters out harmless activity before
    an analyst sees it.
 
+### 8. Alerts arrive in any order
+
+Alerts come from people and feeds while checks are still running. A question stays open
+for the case until something answers it, and one more alert is not an answer. One act
+seen by two systems at the same moment counts once. We do not reorder test data to get a
+good result: the harder order stays in the test set.
+
 | What can be wrong | Guard |
 |---|---|
 | A command and an alert pasted together | Read as that command; the rest is the evidence |

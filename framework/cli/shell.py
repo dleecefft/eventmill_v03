@@ -3818,6 +3818,7 @@ class EventMillShell(cmd.Cmd):
                         "alert_text": payload.get("alert_text"),
                         "alert_file": payload.get("alert_file"),
                         "contained": payload.get("contained"),
+                        "posture": payload.get("posture"),
                     }
                 self._auto_export_run_output(tool_name, _artifacts_before)
             else:
@@ -3875,8 +3876,8 @@ class EventMillShell(cmd.Cmd):
     # words, not part of the alert.
     _PASTED_COMMAND = re.compile(
         r"^(?:(?P<alert>(?:run\s+first_moves|first_moves|alert)\s+)"
-        r"(?=--(?:note|contained|no-llm|file)\b)"
-        r"|(?P<result>result(?:\s+(?=--(?:from|contained|no-llm)\b)|\s*$)))",
+        r"(?=--(?:note|contained|posture|no-llm|file)\b)"
+        r"|(?P<result>result(?:\s+(?=--(?:from|contained|posture|no-llm)\b)|\s*$)))",
         re.I,
     )
     # The closing quote must end a word, so an unclosed note cannot run on to the
@@ -3906,6 +3907,9 @@ class EventMillShell(cmd.Cmd):
           alert --contained portal-web-01,peer-app-01 ...
                                    what is already contained; a lower-confidence
                                    card keeps it that way and never releases it
+          alert --posture high_alert ...
+                                   use settings your organisation defined for that
+                                   posture in policy.json; 'result' keeps it
 
         The card is checked against the organisation's First Moves pack before
         it prints. 'run first_moves' and 'first_moves' lead here too. After the
@@ -3922,9 +3926,14 @@ class EventMillShell(cmd.Cmd):
         use_llm = True
         note = None
         contained = None
+        posture = None
         while True:
             raw, names = self._take_contained_flag(raw)
             contained = names or contained
+            raw, chosen = self._take_posture_flag(raw)
+            posture = chosen or posture
+            if chosen:
+                continue
             if re.match(r"--no-llm(\s|$)", raw):
                 use_llm, raw = False, raw[len("--no-llm"):].strip()
                 continue
@@ -3948,6 +3957,8 @@ class EventMillShell(cmd.Cmd):
             payload["analyst_note"] = note
         if contained:
             payload["contained"] = contained
+        if posture:
+            payload["posture"] = posture
 
         if raw.startswith("--file"):
             target = raw[len("--file"):].strip().strip("'\"")
@@ -3966,7 +3977,9 @@ class EventMillShell(cmd.Cmd):
             text = raw if raw else self._capture_alert_paste()
         if text is None:
             return
-        self._send_alert_text(text, use_llm=use_llm, note=note, contained=contained)
+        self._send_alert_text(
+            text, use_llm=use_llm, note=note, contained=contained, posture=posture
+        )
 
     def do_first_moves(self, arg: str) -> None:
         """Same as 'alert': paste an alert and get First Moves."""
@@ -3984,6 +3997,8 @@ class EventMillShell(cmd.Cmd):
                                    without it the result cannot justify isolating
           result --contained portal-web-01 ...
                                    what is contained now
+          result --posture normal ...
+                                   change the posture from here on
           result --no-llm ...      pack rules only, no model call
 
         The result is sent with the last card and its alert. It is treated as
@@ -3999,9 +4014,14 @@ class EventMillShell(cmd.Cmd):
             print("  No First Moves card in this shell yet. Paste an alert first.")
             return
         raw, use_llm, contained, origin = arg.strip(), True, None, None
+        posture = None
         while True:
             raw, names = self._take_contained_flag(raw)
             contained = names or contained
+            raw, chosen = self._take_posture_flag(raw)
+            posture = chosen or posture
+            if chosen:
+                continue
             if re.match(r"--no-llm(\s|$)", raw):
                 use_llm, raw = False, raw[len("--no-llm"):].strip()
                 continue
@@ -4015,6 +4035,7 @@ class EventMillShell(cmd.Cmd):
             if not names:
                 break
         contained = contained or last.get("contained")
+        posture = posture or last.get("posture")
         if "\n" in raw:
             text = self._summarise_capture(raw.split("\n"))
         else:
@@ -4032,6 +4053,8 @@ class EventMillShell(cmd.Cmd):
             payload["alert_text"] = last["alert_text"]
         elif last.get("alert_file"):
             payload["alert_file"] = last["alert_file"]
+        if posture:
+            payload["posture"] = posture
         if origin:
             payload["check_result_from"] = origin
         if contained:
@@ -4047,12 +4070,19 @@ class EventMillShell(cmd.Cmd):
         names = [n.strip() for n in m.group(1).split(",") if n.strip()]
         return m.group(2).strip(), names or None
 
+    @staticmethod
+    def _take_posture_flag(raw: str) -> tuple[str, str | None]:
+        """Pull a leading '--posture name' off the arguments."""
+        m = re.match(r"--posture[\s=]+([\w-]+)\s*(.*)$", raw, re.S)
+        return (m.group(2).strip(), m.group(1).lower()) if m else (raw, None)
+
     def _send_alert_text(
         self,
         text: str,
         use_llm: bool = True,
         note: str | None = None,
         contained: list[str] | None = None,
+        posture: str | None = None,
     ) -> None:
         """Run First Moves on alert text already in hand."""
         TURN_LOG.add_input("alert", text)
@@ -4070,6 +4100,8 @@ class EventMillShell(cmd.Cmd):
             payload["analyst_note"] = note
         if contained:
             payload["contained"] = contained
+        if posture:
+            payload["posture"] = posture
         self.do_run("first_moves " + json.dumps(payload))
 
     def _resolve_alert_file(self, target: str) -> Path | None:

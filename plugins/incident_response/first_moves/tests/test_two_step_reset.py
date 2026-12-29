@@ -5,7 +5,7 @@ import json
 import pytest
 
 from .test_accuracy import assessment, check, example, pairs, revoke, withheld
-from .test_contract import FakeLLM, _tool_mod, cardlib, ctx, good_card
+from .test_contract import FakeLLM, _tool_mod, cardlib, ctx, good_card, with_policy
 
 USER = "p.lindqvist@corp.example"
 SESSIONS, RESET = ("end_sessions", USER), ("revoke_account", USER)
@@ -21,6 +21,10 @@ def pack():
 @pytest.fixture
 def signin():
     return example(SEQ + "01_signin_new_country.json")
+
+
+def trusting(pack):
+    return with_policy(pack, disruptive_action_proof="model_confidence")
 
 
 def because(reason, evidence, target=USER):
@@ -108,22 +112,29 @@ def test_only_a_clear_person_gets_two_steps(name, person):
     assert cardlib.is_person(name) is person
 
 
-def test_an_administrator_is_reset_without_waiting(pack, signin):
+def test_an_administrator_loses_the_sessions_first_unless_the_policy_is_faster(pack, signin):
     admin = signin.replace("p.lindqvist@", "admin.lindqvist@")
-    out, _ = check(pack, admin, revoke("admin.lindqvist@corp.example"))
-    assert ("revoke_account", "admin.lindqvist@corp.example") in pairs(out)
+    name = "admin.lindqvist@corp.example"
+    out, _ = check(pack, admin, revoke(name))
+    assert pairs(out) == [("end_sessions", name)]
+    assert withheld(out) == [("revoke_account", name)]
+    out, _ = check(trusting(pack), admin, revoke(name))
+    assert ("revoke_account", name) in pairs(out)
 
 
 def test_without_a_way_to_end_sessions_the_reset_is_not_delayed(pack, signin):
     tenant = cardlib.systems_by_id(pack)["m365_tenant"]
     tenant["disruption"]["end_sessions"] = "none"
-    out, _ = check(pack, signin, revoke(USER), card={"system_id": "m365_tenant"})
+    card = {"system_id": "m365_tenant"}
+    out, _ = check(trusting(pack), signin, revoke(USER), card=card)
     assert pairs(out) == [RESET]
+    out, _ = check(pack, signin, revoke(USER), card=card)
+    assert out["withheld"][0]["hold"] == "proof"
 
 
 def test_a_pack_can_leave_it_out(pack, signin):
     del pack["tools"]["actions"]["revoke_account"]["first_step"]
-    out, _ = check(pack, signin, revoke(USER))
+    out, _ = check(trusting(pack), signin, revoke(USER))
     assert pairs(out) == [RESET]
 
 

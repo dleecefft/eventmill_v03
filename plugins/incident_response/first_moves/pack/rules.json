@@ -53,7 +53,7 @@
       "alert_class": "A compromised or contained host can read credentials for a crown-jewel system",
       "stage": "reach",
       "signal_origin": "host_internal",
-      "default_decision": "contain_now",
+      "default_decision": "check_first",
       "match_keywords": ["credential", "tnsnames.ora", "wp-config.php", ".env", "database.yml", "application.properties", "config file read", ".pgpass"],
       "action_id": "revoke_account",
       "fastest_check": {

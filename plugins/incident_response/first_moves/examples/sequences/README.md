@@ -201,8 +201,10 @@ the card has to work that out. The two differ in order, on purpose:
 - `quarterly_finance_copy`: all three alerts come first, then both checks. *Does the card
   hold back while its question is unanswered?*
 
-In both, code would allow a strong action if the model called it an intrusion: isolating
-the bastion, or ending the user's sessions. So the model's judgement is what is tested.
+In both, the model may call it an intrusion. In `traveller_new_phone` that can end the
+user's sessions. In `quarterly_finance_copy` the card should say ASK FIRST, with every
+action READY and none advised, because an employee may be doing their job. Keep the order as
+it is: alerts do arrive while checks are running.
 
 Paste event 1 with no command, then use `result` for every other event, so the history
 builds up on one case. The search results may not be the ones the card asked
@@ -255,12 +257,14 @@ the change record.
 - In `traveller_new_phone`, ending sessions at event 3 or 4 is fair: the user signs in
   again. The reset should show as SECOND STEP, and a Conditional Access block as LAST
   RESORT, not as something to do now.
-- Isolating the bastion on event 2 alone is an over-reaction.
+- In `quarterly_finance_copy`, isolating the bastion or resetting `bastion_ro` before anyone
+  has answered is an over-reaction. With `--posture high_alert` the demo pack allows it.
 - **The banner does not change.** A harmless end still reads CHECK NEXT, CONTAINMENT
   UNCHANGED. The card has no wording yet for "no action, confirm" or "monitor for 24 hours";
   look for it in the decision line and in part 2.
 - To see that the tool is not simply calming down with each step, run an attack sequence
-  the same way. To test one case, edit a fact in a search result, for example a device that
+  the same way. If a clear attack stays at READY, look in the validator notes for why its
+  proof was not accepted. To test one case, edit a fact in a search result, for example a device that
   is not managed or a bucket in another account. The card should become more worried, not less.
 
 ## When an event happens, and when you can see it

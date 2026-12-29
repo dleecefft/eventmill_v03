@@ -83,7 +83,9 @@ def tool():
 
 @pytest.fixture
 def pack():
-    return cardlib.load_pack(_tool_mod.DEFAULT_PACK_DIR)
+    """The demo pack with proof switched off: these tests cover the other gates."""
+    loaded = cardlib.load_pack(_tool_mod.DEFAULT_PACK_DIR)
+    return with_policy(loaded, disruptive_action_proof="model_confidence")
 
 
 def with_policy(pack, **policy):
@@ -151,6 +153,13 @@ def good_card(**overrides):
         "handoff": None,
     }
     card.update(overrides)
+    return card
+
+
+def proven(card, text, part, reason="attacker_code"):
+    """The reply with the first evidence line that holds part quoted as its proof."""
+    line = next(ln for ln in text.splitlines() if part in ln)
+    card["proof"] = {"reason": reason, "evidence": line.strip().rstrip(",")}
     return card
 
 
@@ -299,7 +308,7 @@ class TestParse:
 
 class TestModelPath:
     def test_good_card_passes_unchanged_decision(self, tool, isp_alert):
-        llm = FakeLLM(json.dumps(good_card()))
+        llm = FakeLLM(json.dumps(proven(good_card(), isp_alert, "php-fpm")))
         result = tool.execute({"alert_text": isp_alert}, ctx(llm))
         assert result.ok
         data = result.result
@@ -396,9 +405,10 @@ class TestModelPath:
 
 class TestAcceptance:
     def test_host_process_alert_contains_then_investigates(self, tool):
-        llm = FakeLLM(json.dumps(good_card()))
+        alert = example("edr_web_shell_alert.txt")
+        llm = FakeLLM(json.dumps(proven(good_card(), alert, "whoami")))
         data = tool.execute(
-            {"alert_text": example("edr_web_shell_alert.txt")}, ctx(llm)
+            {"alert_text": alert}, ctx(llm)
         ).result
         card = data["card"]
         assert data["decision"] == "contain_now"
@@ -454,7 +464,13 @@ class TestAcceptance:
         )
         data = tool.execute(
             {"alert_text": example("protected_target_alert.txt")},
-            ctx(FakeLLM(json.dumps(card))),
+            ctx(
+                FakeLLM(
+                    json.dumps(
+                        proven(card, example("protected_target_alert.txt"), "/bin/sh")
+                    )
+                )
+            ),
         ).result
         out = data["card"]
         assert pairs(out) == [("revoke_account", "postgres")]
@@ -601,6 +617,7 @@ class TestBranches:
                 {"action_id": "block_source_ip", "target": "198.51.100.23"},
             ],
         )
+        proven(reply, example("check_result_positive.txt"), "whoami")
         llm = FakeLLM(json.dumps(reply))
         data = tool.execute(
             {
@@ -747,6 +764,7 @@ class TestFloors:
             "floors_any_match.json",
             "hold_for_lead.json",
             "allowlist_only.json",
+            "postures.json",
         ],
     )
     def test_example_policies_are_valid(self, pack, name):

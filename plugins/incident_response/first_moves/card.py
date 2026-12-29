@@ -37,11 +37,11 @@ from pathlib import Path
 from typing import Any
 
 
-def _load_products():
-    alias = "first_moves_products"
+def _load_sibling(name: str):
+    alias = f"first_moves_{name}"
     if alias in sys.modules:
         return sys.modules[alias]
-    path = Path(__file__).resolve().parent / "products.py"
+    path = Path(__file__).resolve().parent / f"{name}.py"
     spec = importlib.util.spec_from_file_location(alias, path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot load {path}")
@@ -51,7 +51,8 @@ def _load_products():
     return module
 
 
-productlib = _load_products()
+productlib = _load_sibling("products")
+caselib = _load_sibling("case")
 
 PACK_FILES = ("tools.json", "systems.json", "contacts.json", "rules.json")
 OBSERVATION_FILE = "observation_constraints.json"
@@ -115,11 +116,31 @@ ANALYST_REPORTED = "analyst-reported, not run by First Moves"
 POLICY_DEFAULTS: dict[str, Any] = {
     "contain_on_sight_floor": "off",
     "unknown_target": "contain_unless_protected",
+    "disruptive_action_proof": "evidence",
+    "ask_minutes": 15,
     "block_duration_default": "24h",
 }
 POLICY_ENUMS = {
     "contain_on_sight_floor": ("off", "host_telemetry", "any_match"),
     "unknown_target": ("contain_unless_protected", "hold_for_lead", "allowlist_only"),
+    "disruptive_action_proof": ("evidence", "model_confidence"),
+}
+# What each setting trades, for the people who choose it.
+POLICY_MEANING = {
+    ("contain_on_sight_floor", "off"): "rules never act alone",
+    ("contain_on_sight_floor", "host_telemetry"): "a rule can contain on host evidence "
+    "even when the model is unsure",
+    ("contain_on_sight_floor", "any_match"): "any keyword can contain, and an outsider "
+    "can cause one",
+    ("unknown_target", "contain_unless_protected"): "fast; a system nobody labelled can "
+    "be contained once hostile activity is proven",
+    ("unknown_target", "hold_for_lead"): "careful; the incident lead decides on every "
+    "system nobody labelled, so it is slow when they are busy",
+    ("unknown_target", "allowlist_only"): "strictest; only what an owner listed is contained",
+    ("disruptive_action_proof", "evidence"): "isolation, takedown and resets wait for a "
+    "line that shows an attacker, or for the owner's answer",
+    ("disruptive_action_proof", "model_confidence"): "fast; the model's high confidence is "
+    "enough, so harmless work can be interrupted",
 }
 
 INTAKE_QUESTIONS = [
@@ -204,6 +225,8 @@ def load_pack(pack_dir: Path) -> dict[str, Any]:
         policy.update(_read_json(policy_path))
         pack["_policy_file"] = str(policy_path)
     pack["policy"] = policy
+    chosen = _read_json(policy_path) if policy_path.is_file() else {}
+    pack["_undecided"] = [k for k in ("unknown_target",) if k not in chosen]
     # Design input only: a broken file is reported by check_pack, never blocks a card.
     observation_path = pack_dir / OBSERVATION_FILE
     if observation_path.is_file():
@@ -229,6 +252,65 @@ def policy_value(pack: dict[str, Any], key: str) -> str:
     if allowed and value not in allowed:
         return POLICY_DEFAULTS[key]
     return value
+
+
+def with_posture(
+    pack: dict[str, Any], asked: str | None, now: datetime | None = None
+) -> tuple[dict[str, Any], list[str]]:
+    """The pack with the settings in force now, and what the analyst must know."""
+    policy, notes = caselib.posture_policy(
+        pack.get("policy") or {}, asked, now or datetime.now(UTC)
+    )
+    return dict(pack, policy=policy), notes
+
+
+def calibration(pack: dict[str, Any]) -> list[str]:
+    """Every response setting per posture, in words an owner can agree to."""
+    policy = pack.get("policy") or {}
+    postures = policy.get("postures")
+    postures = postures if isinstance(postures, dict) else {}
+    out = []
+    for name in ["normal", *postures]:
+        entry = postures.get(name) if name != "normal" else {}
+        entry = entry if isinstance(entry, dict) else {}
+        now_in = policy if name == "normal" else {**policy, **entry}
+        about = f" ({entry['when']})" if entry.get("when") else ""
+        out.append(f"  {name}{about}")
+        for key in POLICY_ENUMS:
+            value = policy_value({"policy": now_in}, key)
+            undecided = key in pack.get("_undecided", []) and key not in entry
+            out.append(
+                f"    {key} = {value}: {POLICY_MEANING.get((key, value), '')}"
+                + (". NOT DECIDED by your organisation yet" if undecided else "")
+            )
+        out.append(
+            f"    ask_minutes = {ask_minutes({'policy': now_in})}: how long to wait for an "
+            "employee or owner before the next decision"
+        )
+    return out
+
+
+def ask_minutes(pack: dict[str, Any]) -> int:
+    value = (pack.get("policy") or {}).get("ask_minutes")
+    good = isinstance(value, int) and not isinstance(value, bool) and value > 0
+    return value if good else POLICY_DEFAULTS["ask_minutes"]
+
+
+def needs_proof(action_id: str, action: dict[str, Any]) -> bool:
+    """Whether an action is hard enough to live with to need more than confidence."""
+    level = action.get("disruption")
+    if level in ("low", "medium", "high"):
+        return level != "low"
+    scope = action_scope(action_id, action)
+    return scope in ("host", "application") or (
+        scope == "account" and action.get("keeps_credential") is not True
+    )
+
+
+def pre_approved(system: dict[str, Any] | None) -> list[str]:
+    entry = (system or {}).get("pre_approved")
+    found = entry.get("actions") if isinstance(entry, dict) else None
+    return found if isinstance(found, list) else []
 
 
 def systems_by_id(pack: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -430,6 +512,8 @@ def check_pack(pack: dict[str, Any], now: datetime | None = None) -> list[str]:
     for action_id, a in acts.items():
         if not a.get("procedure"):
             gaps.append(f"action {action_id}: no procedure steps")
+        if not a.get("undo"):
+            gaps.append(f"action {action_id}: no 'undo': how is it reversed?")
         if a.get("scope") == "account" and any(
             _LOCKOUT_STEP.search(str(step)) for step in a.get("procedure") or []
         ):
@@ -546,6 +630,44 @@ def check_pack(pack: dict[str, Any], now: datetime | None = None) -> list[str]:
         gaps.append(
             "systems: no crown jewel marked; look-elsewhere checks will be empty"
         )
+    for key in pack.get("_undecided", []):
+        gaps.append(
+            f"policy {key}: your organisation has not decided; using "
+            f"{POLICY_DEFAULTS[key]}. Decide it for normal days and for each posture"
+        )
+    postures = (pack.get("policy") or {}).get("postures")
+    if postures is not None and not isinstance(postures, dict):
+        gaps.append("policy postures: must be a set of named postures")
+    for name, entry in (postures if isinstance(postures, dict) else {}).items():
+        if not isinstance(entry, dict):
+            gaps.append(f"policy posture {name}: must hold settings")
+            continue
+        for want in ("when", "approved_by"):
+            if not entry.get(want):
+                gaps.append(f"policy posture {name}: no '{want}'")
+        for key, allowed in POLICY_ENUMS.items():
+            if key in entry and entry[key] not in allowed:
+                gaps.append(
+                    f"policy posture {name}: {key} '{entry[key]}' is not one of "
+                    f"{', '.join(allowed)}; using {POLICY_DEFAULTS[key]}"
+                )
+    standing = (pack.get("policy") or {}).get("posture") or "normal"
+    if standing != "normal":
+        entry = (postures if isinstance(postures, dict) else {}).get(standing)
+        if not isinstance(entry, dict):
+            gaps.append(f"policy posture: '{standing}' is not defined under postures")
+        elif not entry.get("until"):
+            gaps.append(
+                f"policy posture: '{standing}' is on with no 'until' date, so nothing "
+                "ends it"
+            )
+    for s in systems.values():
+        listed = pre_approved(s)
+        for aid in listed:
+            if aid not in acts:
+                gaps.append(f"system {s['system_id']}: pre_approved {aid} is not in tools.json")
+        if listed and not s["pre_approved"].get("by"):
+            gaps.append(f"system {s['system_id']}: pre_approved has no 'by': who agreed?")
     for key, allowed in POLICY_ENUMS.items():
         value = (pack.get("policy") or {}).get(key)
         if value is not None and value not in allowed:
@@ -1473,6 +1595,8 @@ def shape_reply(raw: dict[str, Any], alert_text: str) -> dict[str, Any]:
     }
     card["alert_summary"] = card["alert_summary"] or alert_summary(alert_text)
     card["assessment"] = raw.get("assessment")
+    card["proof"] = raw.get("proof")
+    card["answered"] = raw.get("answered")
     decision = raw.get("decision")
     card["decision"] = (
         _text_fields(decision, ("value", "reason"))
@@ -1512,6 +1636,7 @@ def shape_reply(raw: dict[str, Any], alert_text: str) -> dict[str, Any]:
                 "duration",
                 "reset_reason",
                 "reset_evidence",
+                "beyond_smaller",
             ),
         )
         for i in _objects(raw.get("containment"))
@@ -1767,6 +1892,81 @@ def is_alert(text: str | None) -> bool:
     return any(re.match(r"\s*(?:alert|severity)\s*:", ln, re.I) for ln in head)
 
 
+def case_so_far(
+    alert_text: str,
+    check_result: str | None,
+    prior_card: Any,
+    pack: dict[str, Any],
+    facts: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """What the case already holds as a new input arrives, before anyone judges it."""
+    prior = prior_card if isinstance(prior_card, dict) else {}
+    old = prior.get("case") if isinstance(prior.get("case"), dict) else {}
+    facts = facts or parse_alert(alert_text, pack)
+
+    def held(key: str) -> list[Any]:
+        value = old.get(key)
+        return value if isinstance(value, list) else []
+
+    evidence = alert_text + ("\n" + check_result if check_result else "")
+    credentials = [
+        link["credential"]
+        for s in systems_by_id(pack).values()
+        for link in s.get("talks_to", [])
+        if link.get("credential")
+    ]
+
+    def seen(text: str) -> dict[str, list[str]]:
+        names = [h for _, h in find_hosts(text, pack)] + parse_alert(text, pack)["accounts"]
+        names += [c for c in credentials if _named_in(c, text)]
+        return caselib.sighting(text, names)
+
+    sightings = [s for s in held("seen") if isinstance(s, dict)]
+    sightings = sightings or [seen(alert_text)]
+    alert = is_alert(check_result)
+    shared = None
+    if check_result:
+        now_seen = seen(check_result)
+        shared = caselib.same_act(now_seen, sightings) if alert else None
+        sightings = [*sightings, now_seen][-8:]
+    staff = [n for n in held("staff") if isinstance(n, str)]
+    on_server = [n for n in held("on_server") if isinstance(n, str)]
+    on_server = _uniq([*on_server, *caselib.server_logins(evidence)], 8)
+    confirmed = list(facts.get("confirmed_accounts") or [])
+    if check_result:
+        confirmed += parse_alert(check_result, pack)["confirmed_accounts"]
+    staff = _uniq([*staff, *on_server, *[a for a in confirmed if is_person(a)]], 8)
+    last = prior.get("fastest_check")
+    last = _text(last.get("question")) if isinstance(last, dict) else None
+    did_not_run = bool(
+        check_result
+        and len(check_result.strip()) <= 200
+        and _NOT_RUN.search(check_result)
+    )
+    advised = [
+        a
+        for a in held("advised")
+        if isinstance(a, dict) and {"action_id", "target", "step"} <= set(a)
+    ]
+    for i in _objects(prior.get("containment")):
+        if isinstance(i, dict) and i.get("action_id") and i.get("target"):
+            pair = {"action_id": i["action_id"], "target": i["target"]}
+            if not any({k: a.get(k) for k in pair} == pair for a in advised):
+                advised.append(dict(pair, step=prior_step(prior)))
+    proof = old.get("proof") if isinstance(old.get("proof"), dict) else None
+    return {
+        "open_questions": caselib.pending(
+            old, last, bool(check_result) and not alert and not did_not_run
+        ),
+        "same_act": shared,
+        "staff": staff,
+        "on_server": on_server,
+        "proof": proof,
+        "advised": advised[-8:],
+        "seen": sightings,
+    }
+
+
 def open_question(prior_card: Any, check_result: str | None) -> str | None:
     """The last card's check, when what came back was another alert."""
     check = prior_card.get("fastest_check") if isinstance(prior_card, dict) else None
@@ -1781,9 +1981,7 @@ def reset_shown(item: dict[str, Any], evidence: str, check_result: str | None) -
     One more alert is not the answer to a check, so it can only show exposure.
     """
 
-    def flat(value: Any) -> str:
-        return " ".join(str(value or "").lower().split())
-
+    flat = caselib.flat
     needs_check = RESET_REASONS.get(str(item.get("reset_reason")))
     quote = flat(item.get("reset_evidence"))
     if needs_check is None or len(quote) < 12:
@@ -1947,6 +2145,12 @@ def validate_card(
     evidence_text = alert_text + ("\n" + check_result if check_result else "")
     contained = [c for c in (contained or []) if isinstance(c, str) and c.strip()]
     card["facts"] = facts
+    case = case_so_far(alert_text, check_result, prior_card, pack, facts)
+    asked_before = list(case["open_questions"])
+    case["open_questions"] = caselib.close_answered(
+        asked_before, card.pop("answered", None), check_result
+    )
+    claimed_proof = card.pop("proof", None)
 
     if card.get("stage") not in STAGES:
         card["stage"] = "unclear"
@@ -2388,7 +2592,12 @@ def validate_card(
         elif nameless:
             withheld.append(dict(item, needs="needs a named credential: find it first"))
             return
-        if system_target is None:
+        # An employee is not an unlabelled system: the system in the alert speaks for them.
+        employee = scope == "account" and (
+            is_person(target) or any(_same_account(target, n) for n in case["staff"])
+        )
+        judged_by = system_target or (sid if employee else None)
+        if judged_by is None:
             if unknown_policy == "hold_for_lead":
                 escalate.append(
                     f"{aid} on {target} (not in prep; policy: hold for lead)"
@@ -2408,16 +2617,16 @@ def validate_card(
                 "marked protected; confirm the owner as you act"
             )
             notes.append(f"containment target '{target}' is {NOT_IN_PREP}")
-        elif aid not in systems[system_target].get("permitted_actions", []):
+        elif aid not in systems[judged_by].get("permitted_actions", []):
             if unknown_policy == "allowlist_only":
                 withheld.append(
-                    dict(item, needs=f"'{aid}' is not on {system_target}'s allowlist")
+                    dict(item, needs=f"'{aid}' is not on {judged_by}'s allowlist")
                 )
                 return
             item["note"] = (
-                f"'{aid}' is not a permitted action for {system_target} in prep; ask the owner"
+                f"'{aid}' is not a permitted action for {judged_by} in prep; ask the owner"
             )
-            notes.append(f"{aid} not permitted for {system_target} in prep")
+            notes.append(f"{aid} not permitted for {judged_by} in prep")
         if aid == "block_source_ip" and not item.get("duration"):
             item["duration"] = act.get("default_duration") or policy_value(
                 pack, "block_duration_default"
@@ -2430,6 +2639,7 @@ def validate_card(
 
     # A person's password is reset in a second step. Ending sessions comes first and
     # buys time for checks. What releases the reset is evidence, never a step count.
+    proof_first = policy_value(pack, "disruptive_action_proof") == "evidence"
     already_reset = [
         str(i["target"])
         for i in (prior_items if isinstance(prior_items, list) else [])
@@ -2442,9 +2652,12 @@ def validate_card(
         account = item["target"]
         if (
             not (acts.get(first) or {}).get("keeps_credential")
-            or not is_person(account)
+            or not (
+                is_person(account)
+                or any(_same_account(account, n) for n in case["staff"])
+            )
             or item.get("confirm_with")
-            or item.get("lockout_risk")
+            or (item.get("lockout_risk") and not proof_first)
             or any(_same_account(account, a) for a in already_reset)
             or reset_shown(item, evidence_text, check_result)
         ):
@@ -2489,6 +2702,66 @@ def validate_card(
             dict(item, ready=True, last_resort=reason_last, needs=f"needs {LAST_WHEN}")
         )
         notes.append(f"{item['action_id']} on {item['target']} is a last resort here")
+
+    # Proof. Confidence is the model's word; an action that is hard to live with also
+    # needs a line that shows an attacker, or the answer of the person or owner. No
+    # label is needed for that: labels and postures only loosen it.
+    if assessment["verdict"] == "not_hostile":
+        case["proof"] = None
+    elif not is_fallback:
+        shown_proof, refused = caselib.proof_shown(
+            claimed_proof,
+            [t for t in (check_result, alert_text) if t],
+            None if is_alert(check_result) else check_result,
+            case["staff"],
+        )
+        case["proof"] = shown_proof or case["proof"]
+        if refused and not case["proof"]:
+            notes.append(refused)
+    if proof_first and not case["proof"]:
+        for item in list(kept):
+            act = acts[item["action_id"]]
+            scope = action_scope(item["action_id"], act)
+            where = item.get("system") or (
+                resolve_system(item["target"], pack)[0] if scope != "account" else sid
+            )
+            if item["action_id"] in pre_approved(systems.get(where or "")):
+                item["note"] = f"pre-approved for {where} in the pack"
+                continue
+            on_server = scope == "account" and any(
+                _same_account(item["target"], n) for n in case["on_server"]
+            )
+            is_reset = bool(act.get("first_step")) and any(
+                _same_account(item["target"], n)
+                for n in [*case["staff"], *([item["target"]] if is_person(item["target"]) else [])]
+            )
+            if is_reset and (
+                reset_shown(item, evidence_text, check_result)
+                or any(_same_account(item["target"], a) for a in already_reset)
+            ):
+                continue
+            if on_server and act.get("keeps_credential"):
+                hold = "ask"
+            elif needs_proof(item["action_id"], act):
+                hold = "proof"
+            else:
+                continue
+            kept.remove(item)
+            withheld.append(
+                dict(
+                    item,
+                    ready=True,
+                    hold=hold,
+                    needs="needs "
+                    + (
+                        f"an answer from {', '.join(case['staff'])}, their manager or the "
+                        "system's owner"
+                        if case["staff"]
+                        else caselib.PROOF_WHEN
+                    ),
+                )
+            )
+            notes.append(f"{item['action_id']} on {item['target']} is ready but not proven")
 
     # Contain-on-sight floor (policy.json); off by default.
     floor_rule = rule if contain_on_sight(rule) else None
@@ -2588,8 +2861,17 @@ def validate_card(
             bool((i.get("through") or {}).get("last_resort")),
             action_scope(i["action_id"], acts[i["action_id"]]) != "edge",
             acts[i["action_id"]].get("keeps_credential") is not True,
+            ("low", "medium", "high").index(acts[i["action_id"]].get("disruption"))
+            if acts[i["action_id"]].get("disruption") in ("low", "medium", "high")
+            else 3,
         )
     )
+    for i in kept:
+        if acts[i["action_id"]].get("disruption") == "high" and not i.get("beyond_smaller"):
+            i["smaller_first"] = (
+                "The model did not say what a smaller action would miss. Ask that before "
+                "you do this one"
+            )
     if (systems.get(sid) or {}).get("type") == "network_device":
         for i in kept:
             if action_scope(i["action_id"], acts[i["action_id"]]) == "edge":
@@ -2688,8 +2970,9 @@ def validate_card(
         "check_result_summary": _first_lines(check_result) if check_result else None,
         "check_result_label": ANALYST_REPORTED if check_result else None,
         "check_result_from": check_result_from if check_result else None,
-        "open_check": open_check,
+        "open_check": open_check if open_check in case["open_questions"] else None,
     }
+    card["case"] = case
 
     # Next moves.
     moves = []
@@ -2762,6 +3045,9 @@ def validate_card(
     card["policy"] = {
         "contain_on_sight_floor": floor_policy,
         "unknown_target": unknown_policy,
+        "disruptive_action_proof": policy_value(pack, "disruptive_action_proof"),
+        "posture": (pack.get("policy") or {}).get("posture") or "normal",
+        "undecided": list(pack.get("_undecided", [])),
     }
     return card, notes
 
@@ -2777,6 +3063,9 @@ def banner_for(card: dict[str, Any]) -> str:
         return "CONTAIN, THEN INVESTIGATE"
     if change == "edge_block":
         return "CHECK NEXT + EDGE BLOCK"
+    if any(w.get("hold") for w in card.get("withheld", [])):
+        staff = (card.get("case") or {}).get("staff")
+        return "ASK FIRST, ACTIONS READY" if staff else "CHECK NEXT, ACTIONS READY"
     if (card.get("_source") or {}).get("mode") == "fallback":
         return "NO ASSESSMENT, ESCALATE"
     return "CHECK NEXT, CONTAINMENT UNCHANGED"
@@ -2828,6 +3117,70 @@ def _options_lines(card: dict[str, Any], owners: dict[str, Any]) -> list[str]:
         else:
             text = "not possible" if o["state"] == "none" else "not recorded in prep"
         out.append(f"     {o['label']}: {text}")
+    return out
+
+
+def _ask_lines(
+    card: dict[str, Any], held: list[dict[str, Any]], pack: dict[str, Any], lead: str
+) -> list[str]:
+    """Whom to ask before disrupting anything, and what happens if nobody answers."""
+    staff = (card.get("case") or {}).get("staff") or []
+    owners = pack["contacts"].get("owners", {})
+    system = systems_by_id(pack).get(card.get("system_id") or "", {})
+    owner = owners.get(system.get("owner") or "", {})
+    calls = [f"{owner['name']} ({owner.get('how_to_reach', '')})"] if owner.get("name") else []
+    for w in held:
+        who = w.get("account_owner") or {}
+        if who.get("name"):
+            calls.append(f"{who['name']} ({who.get('how_to_reach', '')})")
+    out = []
+    if staff:
+        out.append(
+            f"   ASK NOW: {', '.join(staff)} or their manager. Was this them, and is it "
+            "approved? Call or meet them; do not use the account in question"
+        )
+    if calls:
+        out.append(
+            f"   {'Or ask' if staff else 'ASK NOW'}: {', '.join(dict.fromkeys(calls))}"
+            + ("" if staff else ". Is this expected work?")
+        )
+    out.append("   Paste the answer with: result --from identity <what they said>")
+    if any(w["hold"] == "proof" for w in held):
+        out.append(
+            f"   No answer in {ask_minutes(pack)} min: {lead} decides. Waiting never turns "
+            "into containment by itself"
+        )
+    return out
+
+
+def _undo_lines(card: dict[str, Any], pack: dict[str, Any], lead: str) -> list[str]:
+    """When the verdict drops: what earlier cards advised, and how to take it back."""
+    a = card.get("assessment") or {}
+    now = {(i["action_id"], i["target"]) for i in card.get("containment") or []}
+    advised = [
+        x
+        for x in (card.get("case") or {}).get("advised") or []
+        if (x["action_id"], x["target"]) not in now
+    ]
+    if not advised or (a.get("verdict") == "intrusion" and a.get("confidence") == "high"):
+        return []
+    acts, systems = actions(pack), systems_by_id(pack)
+    cleared = a.get("verdict") == "not_hostile"
+    out = [
+        "   DID YOU ACT ON AN EARLIER CARD? "
+        + (
+            f"This looks harmless now. {lead} agrees each undo:"
+            if cleared
+            else "Leave it in place until this is settled. To undo it later:"
+        )
+    ]
+    for x in advised:
+        act = acts.get(x["action_id"], {})
+        out.append(
+            f"   - {act.get('label', x['action_id'])}: "
+            f"{_target_names(x['target'], systems)} (card {x['step']}). "
+            f"Undo: {act.get('undo') or 'not recorded in prep, ask the owner'}"
+        )
     return out
 
 
@@ -2883,6 +3236,17 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         out.append(f"   {branch.get('check_result_summary') or ''}")
         if branch.get("open_check"):
             out.append(f" ! That was another alert. Still unanswered: {branch['open_check']}")
+        case = card.get("case") or {}
+        if (card.get("assessment") or {}).get("verdict") != "not_hostile":
+            for q in case.get("open_questions") or []:
+                if q != branch.get("open_check"):
+                    out.append(f" ! Also still unanswered: {q}")
+        if case.get("same_act"):
+            out.append(
+                f" ! Probably the same act seen by a second system "
+                f"({', '.join(case['same_act'])}, within {caselib.SAME_ACT_SECONDS // 60} "
+                "min). Count it once"
+            )
         if branch.get("prior_summary"):
             out.append(f"   Previous card: {branch['prior_summary']}")
     out.append(f" Alert: {card.get('alert_summary', '')}")
@@ -2920,7 +3284,13 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         out.append(f"   ? {u}")
     out.append(f"   Decision: {card['decision'].get('reason', '')}")
     state = card.get("state") or {}
-    if state.get("contained") and state.get("change") != "contain":
+    cleared = a.get("verdict") == "not_hostile"
+    if state.get("contained") and state.get("change") != "contain" and cleared:
+        out.append(
+            f"   Containment state: keep {', '.join(state['contained'])} contained until "
+            f"{lead_txt} agrees to undo it; part 3 says how."
+        )
+    elif state.get("contained") and state.get("change") != "contain":
         out.append(
             f"   Containment state: unchanged. Keep {', '.join(state['contained'])} "
             "contained; nothing here justifies a release."
@@ -2933,8 +3303,11 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     label = (
         "run after ending the sessions, helps decide whether the reset is needed"
         if any(
-            w.get("ready") and not w.get("last_resort") for w in card.get("withheld", [])
+            w.get("ready") and not w.get("last_resort") and not w.get("hold")
+            for w in card.get("withheld", [])
         )
+        else "run it now; it helps decide whether the actions in part 3 go ahead"
+        if any(w.get("hold") for w in card.get("withheld", []))
         else "run after acting, supports a release review"
         if contain
         else "most likely to change the assessment"
@@ -2986,8 +3359,12 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     if card.get("lockout_note"):
         out.append(f"   ! {card['lockout_note']}")
     out += _options_lines(card, owners)
-    if not card.get("containment"):
+    held = [w for w in card.get("withheld", []) if w.get("hold")]
+    if held:
+        out += _ask_lines(card, held, pack, lead_txt)
+    elif not card.get("containment"):
         out.append("   Nothing to do now.")
+    out += _undo_lines(card, pack, lead_txt)
     shown_steps: dict[tuple[Any, ...], str] = {}
     for item in card.get("containment", []):
         act = acts.get(item.get("action_id"), {})
@@ -3012,6 +3389,10 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             out.append(
                 "     Carried over from the last card: the new result does not change it"
             )
+        if item.get("beyond_smaller"):
+            out.append(f"     A smaller action would miss: {item['beyond_smaller']}")
+        if item.get("smaller_first"):
+            out.append(f"     ! {item['smaller_first']}")
         if item.get("recheck"):
             out.append(f"     ! {item['recheck']}")
         if item.get("depends_on"):
@@ -3075,6 +3456,28 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         if not w.get("ready"):
             continue
         label = acts.get(w["action_id"], {}).get("label", w["action_id"])
+        if w.get("hold"):
+            shown = _target_names(w["target"], systems, w.get("system"))
+            out.append(f"   - READY, not yet: {label}: {shown}")
+            if w.get("why"):
+                out.append(f"     Why it may be needed: {w['why']}")
+            if w["hold"] == "ask":
+                out.append(
+                    "     Ending these sessions stops whatever is running in them. Do it "
+                    f"if they say no, or give no answer in {ask_minutes(pack)} min"
+                )
+            else:
+                out.append(f"     It {w['needs']}")
+            if w.get("lockout_risk"):
+                out.append(f"     ! LOCKOUT RISK: {w['lockout_risk']}")
+            for who in (w.get("account_owner"), w.get("confirm_with")):
+                if who:
+                    out.append(sme_line(who, ". Warn them now"))
+            if w.get("through") and not w.get("confirm_with"):
+                out.append(f"     Through: {_through(w['through'], owners)}")
+            if w.get("depends_on"):
+                out.append(f"     ! DEPENDS ON: {w['depends_on']}")
+            continue
         if w.get("last_resort"):
             out.append(f"   - LAST RESORT, not yet: {label}: {w['target']}")
             out.append(f"     Why last: {w['last_resort']}")
@@ -3139,6 +3542,10 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
         out.append(
             f"Policy: floor {pol.get('contain_on_sight_floor')}, unknown targets "
             f"{str(pol.get('unknown_target')).replace('_', ' ')}"
+            + (" (not decided by your organisation)" if pol.get("undecided") else "")
+            + ", disruptive actions need "
+            + str(pol.get("disruptive_action_proof")).replace("_", " ")
+            + f". Posture: {str(pol.get('posture')).replace('_', ' ')}"
         )
     if notes:
         out.append("")

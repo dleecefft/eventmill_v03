@@ -10,7 +10,11 @@ from types import SimpleNamespace
 import pytest
 
 from plugins.incident_response.first_moves import tool as tool_mod
-from plugins.incident_response.first_moves.tests.test_accuracy import RECORDED, example
+from plugins.incident_response.first_moves.tests.test_accuracy import (
+    RECORDED,
+    example,
+    quoted,
+)
 from plugins.incident_response.first_moves.tests.test_contract import FakeLLM, ctx
 
 cardlib, obslib, promptlib = tool_mod.cardlib, tool_mod.obslib, tool_mod.promptlib
@@ -30,6 +34,7 @@ def pack():
 def card_with(pack, *extra, name=FW, **kwargs):
     reply = copy.deepcopy(RECORDED[name])
     reply["containment"] = [*extra, *reply["containment"]]
+    reply["proof"] = quoted(name)
     text = example(f"ai_attacks/{name}")
     return cardlib.validate_card(reply, text, pack, **kwargs)
 

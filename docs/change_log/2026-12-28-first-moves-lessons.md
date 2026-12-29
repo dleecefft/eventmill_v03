@@ -29,6 +29,7 @@ together. Decisions: ADR 0002 to 0006.
 | Sample events used columns that do not exist | Corrected, with a test | `2026-12-28-first-moves-product-records.md` |
 | Two product records overstated their source or review | Labels corrected | same entry |
 | The model called a new alert "a check that went against the user" to justify a reset | Code no longer accepts an alert as a check result | `2026-12-28-first-moves-last-resort-block.md` |
+| A finance copy got its bastion isolated on the second alert, on the model's confidence alone | Disruptive actions wait for proof or an answer | `2026-12-29-first-moves-proof-before-disruption.md` |
 | Three misleading lines on correct cards | Fixed in code | `2026-12-28-first-moves-card-wording.md` |
 
 A paste of the wrong text is still sent as evidence. Code limits the harm, it does not

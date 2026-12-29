@@ -67,6 +67,14 @@ orchestration decision tree or the SOC case assistant.
   `systems.json`. The block opens when you give `--contained <account>` after the reset
   and the address still shows up. If you paste another alert instead of the check's
   answer, the card says the question is still unanswered. ADR 0003, decision 7.
+- **Confidence alone never disrupts (0.5.0).** Isolation, takedown and resets show as READY
+  until a quoted line shows an attacker, or the employee or owner answers. The card says
+  whom to ask, for how long, and how to undo earlier advice if the verdict drops. This
+  holds with no labels at all. ADR 0003, decision 8.
+- **Alerts in any order (0.5.0).** Questions stay open for the case until answered, and one
+  act seen by two systems counts once. ADR 0006, decision 8.
+- **Postures (0.5.0).** Each organisation sets how careful to be on normal days and in
+  `high_alert` or `sensitive_period`: `alert --posture high_alert`. See step 3 of the prep.
 - Limit: `--from host` counts for that one card. Say it again on the next result.
 
 ## Version 0.2: a decision tree built on the fly (2026-12-19)
@@ -174,7 +182,7 @@ design so the tool works before any prep:
 | `contacts.json` | Incident lead, owners, where authorised tests are registered |
 | `rules.json` | Contain-on-sight rows: stage, signal origin, default decision, keywords, fastest check, action, source; and the containment budget |
 | `observation_constraints.json` (optional, v0.3.3) | How late and how completely evidence can be seen on each observation path. Not sent to the model |
-| `policy.json` (optional, v0.2) | Contain-on-sight floor (`off`, `host_telemetry`, `any_match`), what to do with targets the pack does not know (`contain_unless_protected`, `hold_for_lead`, `allowlist_only`), default block duration |
+| `policy.json` (optional, v0.2) | Contain-on-sight floor (`off`, `host_telemetry`, `any_match`), what to do with targets the pack does not know (`contain_unless_protected`, `hold_for_lead`, `allowlist_only`), what releases a disruptive action, how long to wait for an answer, named postures, default block duration |
 
 v0.2 also adds to `tools.json` actions (`scope`, `accepted_evidence`,
 `accepted_verdicts`, `criteria`, `stops`, `disruption`, `default_duration`) and
@@ -188,7 +196,9 @@ Prep in about 30 minutes:
 2. Edit the four files: your query tools and fields, your 5 most important
    internet-facing apps and crown jewels, who approves what.
 3. `run first_moves --action check_pack --pack_dir ./mypack` until the gaps
-   that matter are closed.
+   that matter are closed. **Then calibrate:** agree the "Response settings" it prints with
+   your incident lead, for normal days and for each posture. The questions to ask are in
+   `examples/policies/README.md`.
 4. Point the shell at it: set `EVENTMILL_FIRST_MOVES_PACK=/path/to/mypack`
    before starting it, or pass `--pack_dir`.
 
