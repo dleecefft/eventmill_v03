@@ -1,138 +1,82 @@
 # First Moves
 
-Paste an alert; get the organisation's first moves in seconds: contain now or
-check first, the fastest check that could change that, how to contain here,
-what is likely next and how fast, and whether the tempo looks automated.
+Paste an alert and get the organisation's first moves in seconds: what this looks like, the
+one check most likely to change that, what to do now, what should wait and why, and what is
+likely next. Paste the check's result and the next card builds on it.
 
-It is the opening ten minutes only. The card ends with a hand-off to the
-orchestration decision tree or the SOC case assistant.
+It covers the opening ten minutes only. **The tool recommends; a person runs every check and
+takes every action.** The card ends with a hand-off to the orchestration decision tree or the
+SOC case assistant.
 
-## Why it is built this way
-## Version 0.3, phase 1: accuracy (2026-12-22)
+This page describes version 0.6.0 (beta). What each version changed, and the wording this page
+used before, is in `docs/change_log/`. Start with
+[the README history](../../../docs/change_log/2026-12-29-first-moves-readme-history.md).
 
-- A **revoke** names one key, role, session or account, never a whole system or
-  cloud account. If the name is not known, finding it is the next check.
-- A **block** needs one external address the evidence identifies as the source.
-- **Say where a check result came from**: `result --from host`, `identity`,
-  `network` or `org`. Without it the result cannot justify isolating.
-- A **completed sign-in** or admin change can support revoking that account.
-- The alert source is read from its label or leading fields only. An unknown
-  source is named on the card; map it under `alert_sources` in `tools.json`.
-- With no usable model reply the card says **NO ASSESSMENT, ESCALATE**.
-- New pack fields: `alert_sources` (`tools.json`); `credential` on a
-  `talks_to` link and `own_addresses` (`systems.json`). Own packs should also add
-  `identity_confirmed` to the revoke action; `check_pack` lists what is missing.
-- **No self-inflicted lockout (0.3.1).** A "revoke" keeps the account: change its
-  password or key and end its sessions. Disable only an account the attacker
-  created. **Embedded accounts** (local to an appliance, or stored in a system)
-  say CONFIRM WITH DEVICE SME, or SYSTEM SME when it is not an appliance, using the system's `owner` contact. For a stored account the card also names the people who run the system it logs in to, because only they can reset it. Set
-  `local_accounts` on a system to override the default for its type. Administrators and stored credentials carry a LOCKOUT RISK line. If
-  your own pack's steps still say "lock the account", `check_pack` flags them.
-- **Disruption options (0.3.2).** Each system in `systems.json` says, for every
-  action, which `controls` entry carries it out, or `"none"`. The card lists the
-  options before it recommends one, and code drops an action the system has no
-  control for. If the pack does not say, the action shows what it DEPENDS ON: a
-  block needs a network protection device the SOC can update.
-- **Observation profiles (0.3.3).** An optional pack file records how late, and
-  how completely, evidence can be seen. See below.
-- **End open sessions (0.3.4).** `end_sessions` cuts an account's open sessions and
-  leaves its password alone. It is quick and easy to undo, but a stolen password still
-  works, so reset that as well. Both actions on one account count once towards the
-  limit per card. An own pack needs the action in `tools.json`, a control for it on each
-  system, and a look at the `protected` accounts; `check_pack` lists what is missing.
-  Give `--contained <account>` only once its password or key has changed: the card then
-  stops suggesting a reset.
-  It is for people, not cloud applications: Entra ID signs out users only. List each
-  application you rely on under `protected` with `"kind": "application"`, blocking
-  `end_sessions`, and say in the reason what stops if it is disabled.
-- **Delay on the card (0.3.4).** Under each check the card says how late its evidence
-  arrives. If the alert's own events are not due yet it says TOO EARLY and when to run
-  the check again. It changes no assessment and holds back no action.
-- **After the first full sequence test (0.3.5).** The database check counts activity from
-  the application server too. When code holds back part of what the model proposed, the
-  decision line says what to do now and what not yet.
-- **Account advice carries over (0.3.6).** After `result`, an account action the last card
-  justified stays, marked "Carried over", if the model still proposes it with high
-  confidence. A bad paste no longer withdraws it. `alert` starts fresh and carries nothing.
-- **Model usage on the card (0.3.4).** The last lines show the model, calls, seconds,
-  tokens and estimated cost. The same totals are in `model_usage` in the JSON result.
-- **Two-step reset for a person's account (0.4.1).** End the sessions first, run a few
-  checks, and reset the password only when evidence calls for it. The card shows the
-  reset as SECOND STEP with what releases it. If the user denies the activity, paste that:
-  `result --from org the user said by phone: that was not me`. Administrators, service, stored and
-  application accounts are reset without waiting. An own pack needs
-  `"first_step": "end_sessions"` on `revoke_account`. ADR 0003, decision 6.
-- **Conditional Access blocks come last (0.4.2).** For accounts: end sessions, reset,
-  then a policy change. Mark any control like it with `last_resort` and a reason in
-  `systems.json`. The block opens when you give `--contained <account>` after the reset
-  and the address still shows up. If you paste another alert instead of the check's
-  answer, the card says the question is still unanswered. ADR 0003, decision 7.
-- **Confidence alone never disrupts (0.5.0).** Isolation, takedown and resets show as READY
-  until a quoted line shows an attacker, or the employee or owner answers. The card says
-  whom to ask, for how long, and how to undo earlier advice if the verdict drops. This
-  holds with no labels at all. ADR 0003, decision 8.
-- **Alerts in any order (0.5.0).** Questions stay open for the case until answered, and one
-  act seen by two systems counts once. ADR 0006, decision 8.
-- **Answers from people and records (0.6.0).** `result --from org` takes a change record, a
-  travel booking or what the owner said. It adds no log evidence. A missing record releases
-  nothing, a denial can. Each example sequence has a `WALKTHROUGH.md` with answers to swap.
-- **Postures (0.5.0).** Each organisation sets how careful to be on normal days and in
-  `high_alert` or `sensitive_period`: `alert --posture high_alert`. See step 3 of the prep.
-- Limit: `--from host` counts for that one card. Say it again on the next result.
+## How it decides
 
-## Version 0.2: a decision tree built on the fly (2026-12-19)
+An analyst cannot tell in the first minutes whether an alert comes from a person or an AI
+attack harness, and the answer does not change the first move, only how fast the next one
+comes. So the card assumes machine tempo, and disrupts something only on evidence.
 
-Read this first; it replaces the first two rows of the v0.1 table below.
+A model alone can invent checks or actions that do not exist here. So the work is split:
 
-- The card leads with an **assessment**: intrusion, attack attempt, not hostile
-  or unclear, at **high or lower confidence**, with what supports it and what
-  could make it wrong. There are no numeric probabilities.
-- It gives the **one check most likely to change that**, with what a positive
-  and a negative result would mean. The analyst runs it and pastes the output
-  with `result`; the next card builds on the last. The tool never claims to have
-  run a check.
-- **High confidence: contain, then investigate.** An action is recommended only
-  when its entry in the pack's **response capability catalog** (`tools.json`:
-  `accepted_verdicts`, `accepted_evidence`, `criteria`, `stops`) fits the
-  evidence, the target is identified, and the pack does not mark it protected.
-  A WAF alert with a known signature at alert volume can justify a 24 h edge
-  block before anything worked; isolating a host needs evidence from the host.
-- **Lower confidence: containment unchanged.** Nothing new is contained,
-  nothing contained is released.
-- Code parses the alert source, and an outside source caps the evidence: a
-  `whoami` in a URL routes to a process check and never isolates a host.
-- **Keyword rules route; they are not proof.** Contain-on-sight rules act alone
-  only through the optional floor in `policy.json`.
-- New pack pieces: `do_not_disrupt` and `protected` in `systems.json`, and an
-  optional `policy.json` (floor, unknown-target handling, block duration).
-  Examples are in `examples/policies/`.
+1. **Code reads the alert:** its source, hosts, accounts, addresses and protected targets. The
+   source limits what the evidence can prove: a `whoami` in a URL never isolates a host.
+2. **The model assesses:** intrusion, attack attempt, not hostile or unclear, at high or lower
+   confidence, with what supports it and what could make it wrong. It gives no percentages.
+3. **Code decides which actions the card may recommend,** using the organisation's **pack**
+   and its policy.
 
-Walkthrough with every case and its card: `examples/WORKFLOW.md`.
+### High confidence is not enough to contain
 
+An action is recommended now only if it passes every gate:
 
-An analyst cannot tell in the first minutes whether an alert comes from a person
-or an AI attack harness (Cairn, ARTEX, CyberStrikeAI and their relatives), and
-the answer does not change the first move, only how fast the next one comes. So
-the card assumes machine tempo, places the alert on the chain (knock, foothold,
-reach, spread), and only contains on evidence an outsider cannot cheaply fake.
-
-An LLM turn alone can invent checks or actions that do not exist here. So the
-turn is grounded by a **pack** the organisation prepares in advance, and **code
-checks the card** before it prints:
-
-(v0.1 rules, kept for the record. In v0.2 the first two rows are replaced by
-the capability gates above; the others still hold.)
-
-| Rule enforced in code | Why |
+| Gate | What must be true |
 |---|---|
-| Only a pack rule on `host_internal` evidence may say contain now | Otherwise containment becomes the attacker's off switch |
-| The model may raise caution, never lower it | A poisoned log can at worst add a check |
-| Tools, fields, actions, systems outside the pack are marked "not in prep" | Nothing invented reaches the analyst unmarked |
-| Never isolate a whole peer group; at most 3 actions a card | The excess is held for the incident lead |
-| Every query is `rendered_not_executed`; thresholds are tagged and `untested` | The analyst runs everything |
+| Confidence and verdict | The assessment is high confidence, and the verdict is one the action accepts. Isolating needs an intrusion; blocking an address also accepts an attack attempt |
+| Evidence | It comes from a source the action accepts. Isolating a host needs evidence from the host itself |
+| Target | One named host, account, key or external address found in the evidence, or a credential the pack lists for that system. "The whole system" is not a target |
+| Protection | The pack does not protect the target, and the system has a control that can do it |
+| **Proof** | Isolation, takedown and resets also need a quoted line that shows an attacker, or a denial from the employee or owner |
+| Unknown targets | A system the pack does not know follows `unknown_target` in the policy |
+| Limits | Never a whole peer group, and at most 3 actions a card. The rest go to the incident lead |
 
-With no model, a refusal, a truncated or unparseable reply (after one repair
-attempt), the card is built from the pack rules alone and says so.
+**An action that lacks only proof is shown as READY, not yet,** with whom to ask, for how long
+and what would release it. Address blocks and ending sessions are easily undone, so they do not
+need proof, with one exception: ending the sessions of an employee seen working on a server
+waits for an answer.
+
+The organisation can loosen this on purpose: `disruptive_action_proof: model_confidence`, a
+posture, `pre_approved` actions on a system, or a contain-on-sight floor. The floor lets a pack
+rule act without high confidence or proof, and is off by default. Without it, keyword rules
+only point to a check.
+
+**At lower confidence, containment is unchanged:** nothing new is contained and nothing
+contained is released.
+
+### What the banner means
+
+| Banner | Meaning |
+|---|---|
+| CONTAIN, THEN INVESTIGATE | At least one action passed every gate |
+| CHECK NEXT, ACTIONS READY | Actions are prepared but not proven |
+| ASK FIRST, ACTIONS READY | As above, and an employee may be behind the activity: ask them, their manager or the owner |
+| CHECK NEXT + EDGE BLOCK | Block the address, leave the host alone, run the check |
+| CHECK NEXT, CONTAINMENT UNCHANGED | Nothing to contain on this evidence |
+| NO ASSESSMENT, ESCALATE | No usable model reply after one retry, or `--no-llm`: a card from the pack rules only |
+
+### Smallest action first
+
+- **Accounts:** end the sessions, then reset the password, then change a Conditional Access
+  policy. A person's reset waits until evidence calls for it. Service, stored and application
+  accounts skip that wait, but still need proof.
+- **Never lock yourself out.** A reset keeps the account and changes its password or key.
+  Disable only an account the attacker created. Accounts embedded in a device or system say
+  CONFIRM WITH DEVICE SME or SYSTEM SME; administrators and stored credentials carry a LOCKOUT
+  RISK line.
+- **Blocks come early** where a network control the SOC can change exists. A control marked
+  `last_resort` comes last instead.
+- **If the verdict drops,** the card lists what earlier cards advised and how to undo it.
 
 ## Using it in the shell (web TTY)
 
@@ -144,23 +88,33 @@ alert --file alert.json    # a file on disk, or a loaded artifact id/name
 alert php-fpm spawned /bin/sh on portal-web-01      # one line
 alert --no-llm ...         # pack rules only
 alert --note "portal-web-01 already isolated" ...   # trusted context
-alert --contained portal-web-01 ...                 # already contained (v0.2)
-result                     # paste what the card's check found: next branch (v0.2)
+alert --contained portal-web-01 ...                 # already contained
+result                     # paste what the card's check found: next branch
 result no child processes in 60 minutes             # one line
-result --from host ...     # the evidence came from the host itself (v0.3)
+result --from host ...     # say where the evidence came from (see below)
+alert --posture high_alert ...                      # settings your policy defines
 ```
 
-The shell reads one line per command, and ttyd does not keep a paste together,
-so without help every pasted line would run as a command. The shell catches a
-paste before any of it runs: when a line arrives with more input already
-waiting, it reads the rest of the paste first. In this pillar the paste becomes
-one alert. In other pillars nothing in it runs and one message says how to
-analyse an alert. `alert` capture mode ends when the paste ends (or at a `.`
-line or Ctrl-D, the only way where paste detection is unavailable, such as
-Windows or piped input). It caps input at 64 KB and prints "Captured N
-line(s), M chars" before the model call, so a cut-off paste is visible. Use
-`alert --file` for large exports. Verified live in the v03 web TTY on
-2026-12-17.
+A multi-line paste is read as one alert, never as commands. In other pillars a paste is caught
+and nothing in it runs. Capture ends when the paste ends; on Windows or piped input, end it
+with a `.` line or Ctrl-D. Input is capped at 64 KB, and the shell prints how much it captured,
+so a cut-off paste is visible. Use `--file` for large exports.
+
+### Sending a result back
+
+`result` continues the same case: open questions stay open until answered, and one act seen by
+two systems counts once. `alert` starts a new case and carries nothing over, so earlier proof is
+lost. Say where a result came from, on every result:
+
+| Option | Use it for | What it can support |
+|---|---|---|
+| `--from host` | The host's own logs or EDR | Isolating that host |
+| `--from identity` | Sign-in and directory logs | Action on the account it shows signing in |
+| `--from network` | Firewall, proxy or flow logs | Blocks and account actions, not isolation |
+| `--from org` | A person or company record: change register, travel booking, the owner | A denial can release a held action. A missing record releases nothing |
+
+Without `--from`, the result cannot justify isolating. Give `--contained <account>` only once
+its password or key has changed, because the card then stops suggesting a reset.
 
 `run first_moves` with no alert, and the `first_moves` command, open the same
 paste prompt.
@@ -173,25 +127,35 @@ run first_moves --action check_pack
 run first_moves --action pack_template --output_dir ./mypack
 ```
 
+The card also shows, under each check, how late its evidence arrives (TOO EARLY when the alert's
+own events are not due yet), and at the end the model, tokens, time and estimated cost.
+
 ## The pack (prep)
 
-Four JSON files in `pack/`, shipped with the ISP demo from the incident assist
-design so the tool works before any prep:
+Four JSON files in `pack/`, plus two optional ones. The ISP demo pack ships with the tool, so
+it works before any prep:
 
 | File | Holds |
 |---|---|
-| `tools.json` | What you can query (v0.4: name a product and its tables come from `products/`) and what you may do (actions with approver, preserve-first note, procedure) |
+| `tools.json` | What you can query (name a product and its tables come from `products/`) and what you may do (actions with approver, preserve-first note, procedure) |
 | `systems.json` | Important systems: hostnames, exposure, stack, data, what they talk to (and whether credentials sit on the host), peer group, crown jewel, permitted actions, owner |
-| `contacts.json` | Incident lead, owners, where authorised tests are registered, and `lookups` (v0.6): where to ask whether work was approved or expected |
-| `rules.json` | Contain-on-sight rows: stage, signal origin, default decision, keywords, fastest check, action, source; and the containment budget |
-| `observation_constraints.json` (optional, v0.3.3) | How late and how completely evidence can be seen on each observation path. Not sent to the model |
-| `policy.json` (optional, v0.2) | Contain-on-sight floor (`off`, `host_telemetry`, `any_match`), what to do with targets the pack does not know (`contain_unless_protected`, `hold_for_lead`, `allowlist_only`), what releases a disruptive action, how long to wait for an answer, named postures, default block duration |
+| `contacts.json` | Incident lead, owners, where authorised tests are registered, and `lookups`: where to ask whether work was approved or expected |
+| `rules.json` | Routing rules: keywords that point to a stage, a check and an action, with their source; and the containment budget. They act alone only under a contain-on-sight floor |
+| `observation_constraints.json` (optional) | How late and how completely evidence can be seen on each observation path. Not sent to the model |
+| `policy.json` (optional) | Contain-on-sight floor (`off`, `host_telemetry`, `any_match`), what to do with targets the pack does not know (`contain_unless_protected`, `hold_for_lead`, `allowlist_only`), what releases a disruptive action, how long to wait for an answer, named postures, default block duration |
 
-v0.2 also adds to `tools.json` actions (`scope`, `accepted_evidence`,
-`accepted_verdicts`, `criteria`, `stops`, `disruption`, `default_duration`) and
-to `systems.json` (`do_not_disrupt` on a system, and a `protected` list of
-hosts, accounts or processes with `*` wildcards). `check_pack` reports what is
-missing.
+`check_pack` lists what is missing from an older pack. These fields drive the gates above:
+
+| File | Fields |
+|---|---|
+| `tools.json`, each action | `accepted_verdicts`, `accepted_evidence` (include `identity_confirmed` for account actions), `criteria`, `stops`, `scope`, `disruption`, `undo`, `default_duration`; `"first_step": "end_sessions"` on `revoke_account` |
+| `tools.json` | `alert_sources`: maps an alert source the card calls unknown |
+| `systems.json`, each system | `disruption`: which `controls` entry carries out each action, or `"none"`; `do_not_disrupt`, `pre_approved`, `local_accounts`; `credential` on a `talks_to` link |
+| `systems.json` | `controls` (add `last_resort` and a reason to any that should come last), `own_addresses`, and `protected`: hosts, accounts, processes or applications, with `*` wildcards |
+
+Ending sessions is for people: Entra ID cannot sign out a cloud application. List each one you
+rely on under `protected` with `"kind": "application"`, blocking `end_sessions`, and say what
+stops if it is disabled.
 
 Prep in about 30 minutes:
 
@@ -207,7 +171,7 @@ Prep in about 30 minutes:
 
 Keep the pack small (it goes into every prompt) and free of secrets.
 
-### Say which products you have (v0.4)
+### Say which products you have
 
 The tables, fields and example queries for common products are already in `products/`,
 taken from what each vendor publishes. You only choose:
@@ -281,12 +245,22 @@ reads them: `docs/specs/first_moves_observation_profiles.md`.
 
 ## Limits
 
-- Thresholds and time ranges come from single public incident reports and
-  harness source code; none is validated against a real intrusion.
-- Keyword matching in the no-model card is crude on purpose; it is a floor.
-- No memory between alerts: paste the next result as a new `alert`, with
-  `--note` for what was already done.
-- v0.2: `result` carries the last card in the shell session only, in memory.
-  There is still no board or history across sessions.
-- Full prompts, including the pasted alert, go to the provider the operator
-  chose with `use` and into Event Mill's LLM interaction log.
+- **Beta.** Tested on seven example sequences and a few models, not on a real intrusion.
+  Thresholds and time ranges come from public incident reports and harness source code.
+- **Proof depends on the model quoting a real line.** If it does not, a real attack waits at
+  READY until someone checks or decides. Code can tell that the line exists, not that it was
+  understood.
+- Denials, unanswered calls and written replies are recognised by English phrases.
+- Keyword matching in the no-model card is crude on purpose.
+- The case lives in the shell session, in memory. There is no board or history across sessions.
+- Full prompts, including the pasted alert, go to the provider the operator chose with `use`
+  and into Event Mill's LLM interaction log.
+
+## More
+
+| Read | For |
+|---|---|
+| `examples/sequences/README.md` | Seven alert sequences with walkthroughs and answers to swap in. Start here |
+| `examples/policies/README.md` | Choosing policy settings and postures |
+| `examples/WORKFLOW.md` | Single-alert cases. Written for 0.2, so it does not cover proof or READY actions |
+| [ADR 0002](../../../docs/adr/0002-the-model-assesses-code-authorises.md), [0003](../../../docs/adr/0003-disruption-options-before-recommendations.md), [0006](../../../docs/adr/0006-a-person-in-every-turn.md) | Why it is built this way |

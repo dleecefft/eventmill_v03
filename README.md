@@ -58,7 +58,7 @@ Event Mill uses a three-layer architecture:
 | `threat_modeling` | Shostack 4-question framework, attack path visualization | MVP |
 | `cloud_investigation` | Cloud audit log analysis | Post-MVP |
 | `risk_assessment` | Risk scoring, control effectiveness | Post-MVP |
-| `incident_response` | First Moves: paste an alert, get the first containment decision and the fastest check, grounded in the organisation's pack | Early alpha |
+| `incident_response` | First Moves: paste an alert, get an assessment, the next check, and which actions are justified now or should wait, grounded in the organisation's pack | Beta |
 
 ### Providers and model tiers
 
@@ -178,12 +178,20 @@ pillar incident_response
 <paste the alert>
 ```
 
-The card that comes back says CONTAIN NOW or CHECK FIRST, the fastest check
-that could change that, how to contain the host, the next moves, and a
-handoff line. One light-tier model call writes it, and code then checks it
-against the organisation's pack of tools, systems, contacts and rules. The
-model can add caution but never remove it, and anything not in the pack is
-marked "not in prep".
+The card gives:
+
+- **An assessment:** intrusion, attack attempt, not hostile or unclear, at high or lower
+  confidence, with what could make it wrong.
+- **The one check most likely to change that,** as a query for the products you have. Run it,
+  then paste what you found with `result`; the next card builds on it.
+- **What to do now, and what should wait.** Its banner ranges from CONTAIN, THEN INVESTIGATE to
+  CHECK NEXT, CONTAINMENT UNCHANGED.
+
+**High confidence alone does not contain anything.** The model assesses, and code decides which
+actions the card may recommend, using the organisation's pack of tools, systems, contacts and
+policy. By default, isolation, takedown and resets also need a line of evidence that shows an
+attacker, or a denial from the employee or owner. Until then they are shown as READY, not yet.
+The tool never executes anything: a person runs each check and takes each action.
 
 Other ways in:
 
@@ -193,11 +201,14 @@ alert <one line>            # a one-line alert
 alert --file <path|id>      # an export on disk or a loaded artifact
 alert --note "<text>" ...   # trusted context, e.g. "host already isolated"
 alert --no-llm ...          # pack rules only, no model call
+alert --posture <name> ...  # settings your policy defines, e.g. high_alert
+result --from host ...      # what the check found, and where it came from:
+                            # host, identity, network or org (a person or record)
 ```
 
 `run first_moves` and `first_moves` lead to the same paste prompt. In any other
-pillar, a paste is caught and nothing in it runs. The demo pack, prep steps and
-limits are in
+pillar, a paste is caught and nothing in it runs. How it decides, the
+demo pack, prep steps and limits are in
 [plugins/incident_response/first_moves/README.md](plugins/incident_response/first_moves/README.md).
 
 `files` lists what a pillar can reach. On a large store, narrow it rather than
@@ -353,7 +364,7 @@ See [Plugin Development Guide](docs/guides/plugin_development.md) and [Tool Plug
 | [Plugin Development Guide](docs/guides/plugin_development.md) | How to build a plugin, including model tier selection |
 | [Cloud Installation](cloud_install/README.md) | GCP provisioning and Cloud Run deployment |
 | [Versioned Deployments](cloud_install/version/README.md) | Several branches side by side in one project |
-| [First Moves](plugins/incident_response/first_moves/README.md) | Paste-an-alert assist: usage, pack, prep, limits |
+| [First Moves](plugins/incident_response/first_moves/README.md) | Paste-an-alert assist: how it decides, usage, pack, prep, limits |
 | [AGENTS.md](AGENTS.md) | Operational briefing — commands, layout, deployment traps |
 | [Change Log](docs/change_log/) | Dated records of significant changes |
 
