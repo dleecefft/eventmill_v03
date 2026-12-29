@@ -1,0 +1,26 @@
+{
+  "AlertName": "Mass download by a single user",
+  "Severity": "High",
+  "Product": "Microsoft Defender for Cloud Apps",
+  "Tenant": "ispdemo-tenant",
+  "TimeGenerated": "2026-12-10T18:29:15Z",
+  "Timeline": [
+    {
+      "Time": "2026-12-10T18:20:03Z",
+      "Table": "OfficeActivity",
+      "OfficeWorkload": "SharePoint",
+      "Operation": "FileDownloaded",
+      "UserId": "p.lindqvist@corp.example",
+      "ClientIP": "203.0.113.77"
+    },
+    {
+      "Time": "2026-12-10T18:29:15Z",
+      "Table": "OfficeActivity",
+      "OfficeWorkload": "SharePoint",
+      "Operation": "FileDownloaded",
+      "UserId": "p.lindqvist@corp.example",
+      "ClientIP": "203.0.113.77"
+    }
+  ],
+  "Note": "146 files in 9 minutes, all from the site Fibre-North-Rollout. This user's highest day in the last 30 was 22 files."
+}

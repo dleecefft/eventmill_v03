@@ -56,6 +56,12 @@ orchestration decision tree or the SOC case assistant.
   confidence. A bad paste no longer withdraws it. `alert` starts fresh and carries nothing.
 - **Model usage on the card (0.3.4).** The last lines show the model, calls, seconds,
   tokens and estimated cost. The same totals are in `model_usage` in the JSON result.
+- **Two-step reset for a person's account (0.4.1).** End the sessions first, run a few
+  checks, and reset the password only when evidence calls for it. The card shows the
+  reset as SECOND STEP with what releases it. If the user denies the activity, paste that:
+  `result --from identity the user says they did not sign in`. Administrators, service, stored and
+  application accounts are reset without waiting. An own pack needs
+  `"first_step": "end_sessions"` on `revoke_account`. ADR 0003, decision 6.
 - Limit: `--from host` counts for that one card. Say it again on the next result.
 
 ## Version 0.2: a decision tree built on the fly (2026-12-19)

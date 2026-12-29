@@ -11,6 +11,8 @@ together. Decisions: ADR 0002 to 0006.
 - **A person is in every turn.** A plain note worked better than expected as a way to link
   alerts: KNOWN, ASSUMED, DONE, NOT DONE. See the walkthrough in
   `examples/sequences/README.md`.
+- **More alerts are not more risk.** Many cases end harmless after several checks. Two
+  sequences now test that; see `2026-12-28-first-moves-harmless-sequences.md`.
 - **Look it up before warning about it.** Published field names became data with a review
   date, instead of a "verify" note on the card.
 - **Old facts are stale, not invalid.** 90 days, flagged for review, still used.

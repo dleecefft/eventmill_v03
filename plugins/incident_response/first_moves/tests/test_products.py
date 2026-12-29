@@ -91,6 +91,8 @@ def test_every_product_and_every_system_tool_in_the_demo_pack_resolves(pack):
         ),
         ("cloud_key_to_admin", {"sentinel_aws", "aws_cloudtrail_cli"}, {"oracle_audit"}),
         ("notebook_to_database", {"splunk"}, {"defender_xdr", "sentinel_m365"}),
+        ("traveller_new_phone", {"sentinel_m365"}, {"splunk", "crowdstrike_falcon"}),
+        ("quarterly_finance_copy", {"splunk"}, {"sentinel_m365", "oracle_audit"}),
     ],
 )
 def test_each_scenario_gets_its_own_tools(pack, sequence, expected, absent):
@@ -407,3 +409,33 @@ class TestResultFrom:
         out["fastest_check"]["result_from"] = None
         text = cardlib.render_card(out, notes, pack)
         assert "result --from <who recorded it>" in text and "Not sure: network" in text
+
+
+def test_the_model_can_ask_about_the_device_and_about_inbox_rules(pack):
+    llm = FakeLLM(json.dumps(good_card()))
+    path = events("traveller_new_phone")[0]
+    _tool_mod.FirstMoves().execute(
+        {"alert_text": path.read_text(encoding="utf-8")}, ctx(llm)
+    )
+    prompt = llm.prompts[0]["prompt"]
+    assert "DeviceDetail.isManaged" in prompt and "AuthenticationDetails" in prompt
+    assert "UpdateInboxRules" in prompt and "MfaDetail" not in prompt
+    tool = next(t for t in pack["tools"]["query_tools"] if t["tool_id"] == "sentinel_m365")
+    for question in ("usual_device", "inbox_rules"):
+        example = next(e for e in tool["examples"] if e["question_id"] == question)
+        check = validated(
+            pack,
+            path.read_text(encoding="utf-8"),
+            tool_id="sentinel_m365",
+            query=lib.fill(
+                example["query"],
+                {
+                    "account": "p.lindqvist@corp.example",
+                    "start": "2026-12-10T16:12:08Z",
+                    "end": "2026-12-10T20:00:00Z",
+                },
+            ),
+            fields_used=example["fields_used"],
+        )
+        assert check["result_from"] == "identity"
+        assert not check.get("field_note") and not check.get("time_note")

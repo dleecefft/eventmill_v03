@@ -84,6 +84,28 @@ strong evidence. Code matches it, not the model. Known visitors such as
 scanners, backups and our own coding agents are listed. A decoy only detects or
 delays. It never acts on the attacker's machine.
 
+### 6. For a person's account, sessions end first and the reset waits for evidence
+
+Ending sessions costs the user one sign-in. A reset costs far more, and many of these
+cases turn out harmless. So the first card ends the sessions, which buys time, and shows
+the reset as a second step. Code releases the reset when the model names one of four
+reasons and copies the line that shows it, and that line is in the evidence:
+
+- the password was seen exposed;
+- after the sessions ended, a new one came from a device that is not the user's;
+- the user or their manager says it was not them;
+- a check that could have cleared the user went against them.
+
+The number of alerts never releases it (ADR 0006, decision 7). The user signing in again
+is expected and does not count. Code checks that the quoted line exists, not that the
+model read it correctly.
+
+This covers only accounts that are clearly a person's: `user@domain` or `DOMAIN\user`,
+not an administrator, service, stored or application account. Those are reset without
+waiting, because the damage is greater or ending sessions does not stop them. The risk
+accepted: an attacker who holds the password and can pass MFA may return until the reset.
+A pack switches this off by removing `first_step` from `revoke_account`.
+
 ## What is built
 
 | Part | State on 2026-12-26 |

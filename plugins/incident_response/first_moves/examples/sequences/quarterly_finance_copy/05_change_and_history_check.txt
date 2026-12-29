@@ -1,0 +1,9 @@
+Search result: has this happened before, and is there a change record?
+Source: PostgreSQL log archive, change register, staff directory
+Search run: 2026-12-09 23:05:00 UTC
+PostgreSQL log archive: the same 4 tables copied by bastion_ro from bastion-01 on 2026-09-09, 2026-06-10 and 2026-03-11, 1.5 to 1.7 GB each time, by login htanaka
+Change register, looked up by the analyst: CHG-20533, quarterly finance extract, raised 2026-12-03 by the finance systems owner, approved 2026-12-04 by the DBA lead
+CHG-20533 names: dreyes, bastion-01, tables orders, order_lines, refunds and tax_codes, bucket isp-prod-finance-archive
+CHG-20533 plan: one copy today, and a second, smaller copy tomorrow for late refunds
+Staff directory: dreyes joined the DBA team on 2026-11-30 and took over from htanaka
+VPN log: 10.20.250.31 was assigned to dreyes at 21:58 UTC, from the home address range used since 2026-12-01, MFA passed

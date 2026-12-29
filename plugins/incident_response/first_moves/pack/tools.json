@@ -49,6 +49,7 @@
       "criteria": "An account or credential was used by the attacker, or is readable on a host the attacker controls",
       "needs": "Someone with rights in the system that owns the account must make the change",
       "stops": "Further use of the stolen password or key; anything still using the old one fails until it is updated",
+      "first_step": "end_sessions",
       "disruption": "medium",
       "approver": "analyst",
       "reversible": true,
@@ -129,7 +130,7 @@
       "procedure": [
         "Check none of the sessions is your own, or the only one an administrator has left",
         "End every open session of the account: sign-ins, tokens, VPN tunnels and remote desktops",
-        "Look again after a few minutes: a new session means the attacker still has a working credential, so reset it",
+        "Look again after a few minutes. The user signing in again is expected. A new session from a device that is not theirs means the attacker still has a working credential, so reset it",
         "Record the time and what was ended in the case"
       ],
       "embedded_procedure": [

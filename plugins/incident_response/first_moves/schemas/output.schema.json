@@ -256,7 +256,7 @@
           "items": {
             "type": "object"
           },
-          "description": "Actions that wait for the check: each carries 'needs', what evidence would justify it."
+          "description": "Actions that wait for the check: each carries 'needs', what evidence would justify it. 'ready' marks a second step: the first step is under containment."
         },
         "disruption": {
           "type": "object",

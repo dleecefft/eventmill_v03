@@ -1,0 +1,24 @@
+{
+  "AlertName": "Sign-in method changed soon after an unfamiliar sign-in",
+  "Severity": "Medium",
+  "Product": "Microsoft Sentinel",
+  "Tenant": "ispdemo-tenant",
+  "TimeGenerated": "2026-12-10T17:33:02Z",
+  "Timeline": [
+    {
+      "Time": "2026-12-10T17:31:20Z",
+      "Table": "AuditLogs",
+      "OperationName": "User registered security info",
+      "InitiatedBy": "p.lindqvist@corp.example",
+      "Result": "success"
+    },
+    {
+      "Time": "2026-12-10T17:33:02Z",
+      "Table": "AuditLogs",
+      "OperationName": "User deleted security info",
+      "InitiatedBy": "p.lindqvist@corp.example",
+      "Result": "success"
+    }
+  ],
+  "Note": "A new Microsoft Authenticator phone was added and the old one removed, both from 203.0.113.77."
+}

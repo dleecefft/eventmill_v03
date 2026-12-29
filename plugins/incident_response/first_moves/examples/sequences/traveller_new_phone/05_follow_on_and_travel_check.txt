@@ -1,0 +1,12 @@
+Search result: anything left behind in the account, and what do our own records say?
+Source: Microsoft Entra ID AuditLogs, OfficeActivity, travel system, service desk
+Search run: 2026-12-10 19:10:00 UTC
+User: p.lindqvist@corp.example, project manager, Fibre North rollout
+New or changed inbox rules since 17:12 UTC: 0
+Mail forwarding set: none
+Applications granted consent: 0
+Files shared outside the company, or new sharing links: 0
+Site Fibre-North-Rollout: this user is an owner and opened files there on 19 of the last 20 working days
+Travel system: trip to Lisbon, 2026-12-10 to 2026-12-12, booked 2026-11-24, approved by line manager h.brandt
+Service desk: replacement phone issued to this user on 2026-12-09, old phone due back 2026-12-16
+Not done yet: nobody has asked p.lindqvist or h.brandt about the 146 files

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "scenario_id": "traveller_new_phone",
+  "sequence_start": "2026-12-10T17:12:08Z",
+  "records": [
+    {
+      "file": "01_signin_new_country.json",
+      "evidence_window_end_offset_seconds": 33,
+      "available_offset_seconds": 33,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "02_mfa_method_changed.json",
+      "evidence_window_end_offset_seconds": 1254,
+      "available_offset_seconds": 1254,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "03_many_files_downloaded.json",
+      "evidence_window_end_offset_seconds": 4627,
+      "available_offset_seconds": 4627,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "04_device_and_session_check.txt",
+      "evidence_window_end_offset_seconds": 5992,
+      "available_offset_seconds": 5992,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "05_follow_on_and_travel_check.txt",
+      "evidence_window_end_offset_seconds": 7072,
+      "available_offset_seconds": 7072,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    }
+  ]
+}

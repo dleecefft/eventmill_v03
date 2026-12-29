@@ -291,7 +291,8 @@ class TestCheckResult:
             check_result="Success for j.smith@corp.example at 13:58, then portal-web-01",
             check_result_from="identity",
         )
-        assert pairs(out) == [("revoke_account", "j.smith@corp.example")]
+        assert pairs(out) == [("end_sessions", "j.smith@corp.example")]
+        assert ("revoke_account", "j.smith@corp.example") in withheld(out)
 
     def test_bad_value_is_refused(self, tool):
         assert not tool.validate_inputs(
@@ -387,7 +388,8 @@ class TestSignIn:
     def test_a_completed_sign_in_supports_a_revoke(self, pack):
         out, _ = check(pack, self._alert(), revoke("m.okafor@corp.example"))
         assert out["signal_origin"] == "identity_confirmed"
-        assert pairs(out) == [("revoke_account", "m.okafor@corp.example")]
+        assert pairs(out) == [("end_sessions", "m.okafor@corp.example")]
+        assert withheld(out) == [("revoke_account", "m.okafor@corp.example")]
 
     def test_a_failed_sign_in_does_not(self, pack):
         out, _ = check(pack, self._alert("50126"), revoke("m.okafor@corp.example"))
@@ -415,7 +417,8 @@ class TestSignIn:
             check_result="no odd processes on DESKTOP-7Q2K1",
             check_result_from="host",
         )
-        assert pairs(out) == [("revoke_account", "m.okafor@corp.example")]
+        assert pairs(out) == [("end_sessions", "m.okafor@corp.example")]
+        assert withheld(out) == [("revoke_account", "m.okafor@corp.example")]
 
     def test_lower_confidence_still_holds_it(self, pack):
         out, _ = check(
@@ -653,9 +656,9 @@ class TestAccountEvidenceAcrossCards:
             {"Table": "SigninLogs", "UserPrincipalName": user, "ResultType": "0"}
         )
         prior, _ = self._next(pack, revoke(user), result=signin)
-        assert pairs(prior) == [("revoke_account", user)]
+        assert pairs(prior) == [("end_sessions", user)]
         out, _ = self._next(pack, revoke(user), prior_card=prior)
-        assert pairs(out) == [("revoke_account", user)]
+        assert pairs(out) == [("end_sessions", user)]
 
     def test_the_model_cannot_claim_it_was_carried(self, pack):
         out, _ = self._next(pack, dict(revoke(self.APP), carried_over=True))
@@ -698,7 +701,7 @@ class TestReplay:
             ("revoke_account", "dealer_app"),
         },
         "05_viewstate_failures.txt": set(),
-        "06_device_code_signin.json": {("revoke_account", "m.okafor@corp.example")},
+        "06_device_code_signin.json": {("end_sessions", "m.okafor@corp.example")},
         "07_service_principal_admin.json": {
             ("revoke_account", "mspbackup-connector"),
         },

@@ -1,0 +1,7 @@
+Alert: First login to the SSH bastion by an account
+Severity: Medium
+Source: Linux auth log (sshd) via SIEM correlation
+Host: bastion-01
+2026-12-09T22:04:12Z bastion-01 sshd[28814]: Accepted publickey for dreyes from 10.20.250.31 port 52144 ssh2: ED25519 SHA256:DEMOkeyfingerprint2
+Detail: no earlier login by dreyes on this host. The key was added on 2026-12-07. The source is in the staff VPN pool.
+Baseline: 5 accounts use this host. A new one appears about twice a year.

@@ -1,0 +1,9 @@
+Alert: Whole tables read by a read-only account
+Severity: High
+Source: PostgreSQL log via SIEM
+Host: ordersdb-01
+2026-12-09 22:09:41 UTC [31877] bastion_ro@orders LOG:  statement: COPY public.orders (id, account_id, placed_at, total) TO stdout;
+2026-12-09 22:14:26 UTC [31877] bastion_ro@orders LOG:  statement: COPY public.order_lines (order_id, sku, qty, price) TO stdout;
+2026-12-09 22:18:03 UTC [31877] bastion_ro@orders LOG:  statement: COPY public.refunds (id, order_id, amount) TO stdout;
+2026-12-09 22:18:49 UTC [31877] bastion_ro@orders LOG:  statement: COPY public.tax_codes (code, rate) TO stdout;
+Client address: bastion-01. 1.8 GB returned. Baseline: this account runs one nightly report.

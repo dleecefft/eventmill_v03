@@ -1,0 +1,11 @@
+Search result: where did the exported file go, and what else ran on the host?
+Source: CrowdStrike Falcon on bastion-01, and CloudTrail data events for S3
+Search run: 2026-12-09 22:47:00 UTC
+2026-12-09T22:21:10Z bastion-01 dreyes: aws s3 cp /var/tmp/q4.dump s3://isp-prod-finance-archive/2026-q4/
+2026-12-09T22:21:14Z CloudTrail PutObject, bucket isp-prod-finance-archive, caller arn:aws:sts::111122223333:assumed-role/finance-archive-writer/dreyes, errorCode none
+2026-12-09T22:24:52Z bastion-01 dreyes: shred -u /var/tmp/q4.dump
+2026-12-09T22:26:30Z bastion-01 dreyes: session closed
+Bucket: in our own account 111122223333, public access blocked, 1 object written today, 0 objects read
+Outbound connections from bastion-01 between 22:04 and 22:27 UTC: ordersdb-01 port 5432 and the S3 endpoint only
+New cron jobs, services, SSH keys or listeners on bastion-01: 0
+Other tables on ordersdb-01 read by bastion_ro: 0

@@ -69,10 +69,20 @@ advise disabling, locking or deleting an account unless the evidence shows the \
 attacker created it. For an administrator, say to confirm an alternate admin \
 account with its owner first.
 - end_sessions, where the pack has it, cuts the account's open sessions and leaves the \
-password or key working. It is enough alone only when a session or token was taken and \
-the password or key was not. revoke_account already ends sessions, so add end_sessions \
-for the same account only when a session is open now and the reset must wait for \
-someone else. The two together count as one containment item.
+password or key working. revoke_account already ends sessions, so add end_sessions \
+for the same account only when a session is open now and the reset must wait. The two \
+together count as one containment item.
+- A person's account (user@domain or DOMAIN\\user, not an administrator, service or \
+stored account) is handled in two steps. First end_sessions: the user only has to sign \
+in again, and it buys time for checks. The reset waits until reset_reason is one of: \
+"password_exposed" (the password was seen read, dumped, phished or guessed), \
+"back_on_other_device" (after the sessions were ended, a new one from a device that is \
+not the user's; the user signing in again is expected), "user_denied" (the user or \
+their manager says it was not them), "not_cleared" (a check that could have cleared the \
+user went against them). Copy the line that shows it into reset_evidence, word for \
+word. Unusual activity alone, however much of it, is none of these. While the reset \
+waits, keep the harmless explanation in uncertainty and pick a check that could clear \
+the user as well as confirm the intrusion. Reset any other account without waiting.
 - An embedded account (local to an appliance, or stored in a system's settings) is \
 kept by that system's experts, and the analyst often cannot reset it. Say "confirm \
 with device SME" for an appliance, or "confirm with system SME" for anything else, \
@@ -105,7 +115,7 @@ Reply with ONE JSON object and nothing else, in this shape:
   "assessment": {"verdict": "intrusion|attack_attempt|not_hostile|unclear", "confidence": "high|lower", "observations": ["what in the evidence supports the verdict, at most 4"], "uncertainty": ["what could make it wrong, at most 3"], "evidence_origin": "host_internal|network_observed|identity_confirmed|externally_influenced"},
   "decision": {"value": "contain_now|check_first", "reason": "one or two sentences"},
   "fastest_check": {"question": "...", "tool_id": "tool_id or null", "query": "query in that tool's language, using only its fields", "fields_used": ["..."], "threshold": "...", "time_box_minutes": 2, "source_tag": "...", "if_positive": "what it means and what to do", "if_negative": "what it means and what to do"},
-  "containment": [{"action_id": "...", "target": "hostname or system_id; for a revoke the one account or key; for a block the source address", "why": "..."}],
+  "containment": [{"action_id": "...", "target": "hostname or system_id; for a revoke the one account or key; for a block the source address", "why": "...", "reset_reason": "for a person's revoke_account, else null", "reset_evidence": "the exact line, else null"}],
   "next_moves": [{"target_system": "system_id", "how": "...", "time_range": "...", "source_tag": "..."}],
   "tempo": {"assessment": "consistent_with_automation|not_consistent|unknown", "tells": ["..."], "check": "one quick tempo check", "family_hint": "optional, only if it changes next_moves"},
   "look_elsewhere": "one check on a crown jewel not involved, or null",

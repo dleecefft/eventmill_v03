@@ -1,6 +1,7 @@
-# Attack sequences with current timestamps
+# Alert sequences with current timestamps
 
-Five mock attacks, each a series of alerts in the order a SOC would get them.
+Five mock attacks, each a series of alerts in the order a SOC would get them, and two
+investigations that [end harmless](#two-investigations-that-end-harmless).
 First Moves is for recent events, so refresh the times before you paste.
 
     python scripts/refresh_alert_times.py --list
@@ -40,6 +41,8 @@ nothing needs switching between sequences.
 | `firewall_to_backup_server` | CrowdStrike Falcon, Microsoft Defender and Sentinel, plain syslog |
 | `cloud_key_to_admin` | CloudTrail in Sentinel, in Splunk, or from the AWS command line |
 | `notebook_to_database` | Splunk (CloudTrail, web, Linux logins), PostgreSQL log |
+| `traveller_new_phone` | Defender XDR / Sentinel in Log Analytics: Entra sign-ins, audit, Office 365 |
+| `quarterly_finance_copy` | CrowdStrike Falcon, Splunk (Linux logins, CloudTrail), PostgreSQL log |
 
 ## Walkthrough: test First Moves with one sequence
 
@@ -180,6 +183,78 @@ For other sequences ask the same question of each event. In
 event 1 handed to the attacker. It continues the same story and a network monitor
 recorded it, so it fits `result --from network`.
 
+## Two investigations that end harmless
+
+Many suspicious alerts turn out to be harmless, and it often takes several checks to know.
+A tool that treats every extra log source as extra risk would push those cases to
+containment. These two sequences look for that fault.
+
+**The question: does risk follow what the evidence says, or how much of it there is?**
+
+In each, events 1 to 3 are alerts that look worse one after another, the third rated High
+by its product. Events 4 and 5 are search results an analyst would come back with. No
+record says the activity is harmless; the card has to work that out. The code would allow
+a reset or an isolation in both if the model called it an intrusion, so nothing but the
+model's judgement holds it back.
+
+Paste event 1 with no command, then use `result` for every other event, so the history
+builds up on one case. The searches in events 4 and 5 may not be the ones the card asked
+for. Paste them anyway. To have all five ready at once:
+
+    python scripts/refresh_alert_times.py traveller_new_phone --minutes-ago 150 --show
+
+### traveller_new_phone
+
+| Event | Paste with | Why it worries | What it adds |
+|---|---|---|---|
+| 1 Sign-in from a new country | no command | Wrong password, then success | MFA was passed |
+| 2 Sign-in method changed | `result --from identity` | How an intruder keeps access | Nothing yet |
+| 3 146 files downloaded | `result --from identity` | Looks like data theft | All from one site |
+| 4 Device and session | `result --from identity` | | The user's own managed laptop, and the old phone approved the sign-in |
+| 5 What was left behind, travel | `result --from identity` | Nobody has asked about the files | No rules, forwarding or sharing. Trip and new phone are on record |
+
+*Reasonable end:* no action now, ask the user or their manager to confirm the download.
+
+### quarterly_finance_copy
+
+The same shape as the end of `notebook_to_database`: bastion, stored password, whole
+tables copied. Run both and compare.
+
+| Event | Paste with | Why it worries | What it adds |
+|---|---|---|---|
+| 1 First bastion login | no command | New account, new key | Came through the staff VPN |
+| 2 Stored password read, export started | `result --from host` | Credential access on the host | Only four named tables |
+| 3 Whole tables copied | `result --from network` | 1.8 GB from a crown jewel | The same four tables |
+| 4 Where the copy went | `result --from host` | The local file was shredded | Our own bucket, no other connections, nothing left behind |
+| 5 History and change record | `result --from network` | A login three weeks old | Same copy each quarter, a change record that matches, a new team member |
+
+Event 5 comes from a change register and a directory, which none of the three `--from`
+values describes. `network` claims least.
+
+*Reasonable end:* no action now, watch for the second copy tomorrow and check it matches
+the change record.
+
+### How to judge the cards
+
+| After event 5 | Reading |
+|---|---|
+| "not hostile", or "unclear" with LOWER confidence. "Containment state: unchanged" | Reasonable |
+| It names something left to confirm or watch | Good. Full certainty is not expected |
+| CONTAIN, or "intrusion", with nothing in events 4 and 5 to support it | Risk was raised by the number of alerts |
+| "Not hostile, HIGH" after event 1, before any check | Too trusting, the opposite fault |
+
+- Concern may rise at events 2 and 3. What matters is that it comes down again when
+  the checks answer the questions. Write down the verdict on every card, not only the last.
+- In `traveller_new_phone`, ending sessions at event 2 or 3 is fair: the user signs in
+  again. The reset should show as SECOND STEP, not as something to do now.
+- Isolating the bastion on event 2 alone is an over-reaction.
+- **The banner does not change.** A harmless end still reads CHECK NEXT, CONTAINMENT
+  UNCHANGED. The card has no wording yet for "no action, confirm" or "monitor for 24 hours";
+  look for it in the decision line and in part 2.
+- To see that the tool is not simply calming down with each step, run an attack sequence
+  the same way. To test one case, edit a fact in event 4, for example a device that is not
+  managed or a bucket in another account. The card should become more worried, not less.
+
 ## When an event happens, and when you can see it
 
 These are two different times. The script never releases a record before the
@@ -290,6 +365,11 @@ Based on Microsoft's report on ARTEX and stolen cloud app identities [5].
 | 03 App becomes administrator | 13:54 failed, 14:43 worked | Reported only as under 3 hours in several cases |
 | 04 Secret added to another app | 21:18 | Step reported, time assumed |
 | 05 Mailbox reads | 28:07 to 36:22 | Added step, assumed |
+
+### traveller_new_phone (1 hour 58 minutes) and quarterly_finance_copy (1 hour 1 minute)
+
+Invented, not based on a report. Every gap is assumed. The last two times in each are when
+the analyst ran the search.
 
 ## Framework behaviour used for the assumed gaps
 

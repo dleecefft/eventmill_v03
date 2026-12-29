@@ -1,0 +1,29 @@
+{
+  "AlertName": "Unfamiliar sign-in properties",
+  "Severity": "Medium",
+  "Product": "Microsoft Entra ID Protection",
+  "Tenant": "ispdemo-tenant",
+  "TimeGenerated": "2026-12-10T17:12:41Z",
+  "Timeline": [
+    {
+      "Time": "2026-12-10T17:12:08Z",
+      "Table": "SigninLogs",
+      "UserPrincipalName": "p.lindqvist@corp.example",
+      "IPAddress": "203.0.113.77",
+      "Location": "PT",
+      "AppDisplayName": "Office 365 SharePoint Online",
+      "ResultType": "50126"
+    },
+    {
+      "Time": "2026-12-10T17:12:41Z",
+      "Table": "SigninLogs",
+      "UserPrincipalName": "p.lindqvist@corp.example",
+      "IPAddress": "203.0.113.77",
+      "Location": "PT",
+      "AppDisplayName": "Office 365 SharePoint Online",
+      "AuthenticationRequirement": "multiFactorAuthentication",
+      "ResultType": "0"
+    }
+  ],
+  "Note": "No sign-in by this user from this country or address in the last 90 days. The first attempt used a wrong password."
+}

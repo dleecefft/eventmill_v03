@@ -31,6 +31,12 @@ done, what it is guessing, or what is still waiting. Only the people working it 
 5. **Input and stored facts can be wrong, so code guards both.** See the table.
 6. **People judge the cards.** Automated tests cover code and records, never whether
    advice on the example sequences is right.
+7. **More alerts are not more risk.** Many investigations check several sources and end
+   harmless. Risk follows what the evidence shows, not how many alerts or steps there were.
+   "No action now, confirm with the manager" and "watch for the next 24 hours" are good
+   outcomes. Two example sequences test this (`traveller_new_phone`,
+   `quarterly_finance_copy`). We do not assume a model filters out harmless activity before
+   an analyst sees it.
 
 | What can be wrong | Guard |
 |---|---|

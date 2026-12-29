@@ -450,6 +450,12 @@ def check_pack(pack: dict[str, Any], now: datetime | None = None) -> list[str]:
             )
         if not a.get("stops"):
             gaps.append(f"action {action_id}: no 'stops'; say what it prevents")
+        first = a.get("first_step")
+        if first and not (acts.get(first) or {}).get("keeps_credential"):
+            gaps.append(
+                f"action {action_id}: first_step {first} is not an action that keeps "
+                "the credential; ignored"
+            )
     for n, entry in enumerate(alert_sources(pack), 1):
         if not isinstance(entry, dict) or not str(entry.get("match") or "").strip():
             gaps.append(f"alert_sources entry {n}: no 'match' text")
@@ -1488,7 +1494,17 @@ def shape_reply(raw: dict[str, Any], alert_text: str) -> dict[str, Any]:
     else:
         card["fastest_check"] = None
     card["containment"] = [
-        _text_fields(i, ("action_id", "target", "why", "duration"))
+        _text_fields(
+            i,
+            (
+                "action_id",
+                "target",
+                "why",
+                "duration",
+                "reset_reason",
+                "reset_evidence",
+            ),
+        )
         for i in _objects(raw.get("containment"))
     ]
     card["next_moves"] = [
@@ -1693,6 +1709,42 @@ def account_owner(
         "name": contact.get("name"),
         "how_to_reach": contact.get("how_to_reach"),
     }
+
+
+# Why a person's password may be reset now, and whether only a check can show it.
+RESET_REASONS = {
+    "password_exposed": False,
+    "back_on_other_device": True,
+    "user_denied": True,
+    "not_cleared": True,
+}
+RESET_WHEN = (
+    "a new session appears from a device that is not the user's, the user or their "
+    "manager says it was not them, a check that could clear them goes against them, or "
+    "the password is seen to be exposed. The user signing in again is expected"
+)
+_SERVICE_NAME = re.compile(r"^(?:svc|service|srv|sa|app|bot)(?:[-_.]|$)", re.I)
+
+
+def is_person(name: str) -> bool:
+    """A named user of a directory; anything less certain is not called a person."""
+    short = re.split(r"[\\@]", name.strip())
+    if len(short) != 2 or name.strip().lower().startswith("arn:"):
+        return False
+    return not _SERVICE_NAME.match(short[0] if "@" in name else short[1])
+
+
+def reset_shown(item: dict[str, Any], evidence: str, check_result: str | None) -> bool:
+    """Whether the reply names a reason for the reset and quotes evidence that exists."""
+
+    def flat(value: Any) -> str:
+        return " ".join(str(value or "").lower().split())
+
+    needs_check = RESET_REASONS.get(str(item.get("reset_reason")))
+    quote = flat(item.get("reset_evidence"))
+    if needs_check is None or len(quote) < 12:
+        return False
+    return quote in flat(check_result if needs_check else evidence)
 
 
 def lockout_risk(
@@ -2330,6 +2382,45 @@ def validate_card(
         if isinstance(item, dict):
             _gate(dict(item))
 
+    # A person's password is reset in a second step. Ending sessions comes first and
+    # buys time for checks. What releases the reset is evidence, never a step count.
+    already_reset = [
+        str(i["target"])
+        for i in (prior_items if isinstance(prior_items, list) else [])
+        if isinstance(i, dict)
+        and i.get("target")
+        and (acts.get(i.get("action_id")) or {}).get("first_step")
+    ]
+    for item in list(kept):
+        first = acts[item["action_id"]].get("first_step")
+        account = item["target"]
+        if (
+            not (acts.get(first) or {}).get("keeps_credential")
+            or not is_person(account)
+            or item.get("confirm_with")
+            or item.get("lockout_risk")
+            or any(_same_account(account, a) for a in already_reset)
+            or reset_shown(item, evidence_text, check_result)
+        ):
+            continue
+
+        def _first_step(account: str = account, first: str = first) -> bool:
+            return any((k["action_id"], k["target"]) == (first, account) for k in kept)
+
+        if not _first_step():
+            _gate(
+                {
+                    "action_id": first,
+                    "target": account,
+                    "why": "The first step: it buys time for checks, and the user only "
+                    "has to sign in again",
+                }
+            )
+        if _first_step():
+            kept.remove(item)
+            withheld.append(dict(item, ready=True, needs=f"needs one of: {RESET_WHEN}"))
+            notes.append(f"{item['action_id']} on {account} waits: sessions first")
+
     # Contain-on-sight floor (policy.json); off by default.
     floor_rule = rule if contain_on_sight(rule) else None
     if floor_rule is None:
@@ -2764,7 +2855,9 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
     fc = card.get("fastest_check")
     out.append("")
     label = (
-        "run after acting, supports a release review"
+        "run after ending the sessions, helps decide whether the reset is needed"
+        if any(w.get("ready") for w in card.get("withheld", []))
+        else "run after acting, supports a release review"
         if contain
         else "most likely to change the assessment"
     )
@@ -2900,13 +2993,22 @@ def render_card(card: dict[str, Any], notes: list[str], pack: dict[str, Any]) ->
             f"   - DO NOT {' or '.join(b['labels'])}: "
             f"{_target_names(b['target'], systems)}. {b.get('reason', '')}{call}"
         )
-    if card.get("withheld"):
+    for w in card.get("withheld", []):
+        if not w.get("ready"):
+            continue
+        label = acts.get(w["action_id"], {}).get("label", w["action_id"])
+        out.append(f"   - SECOND STEP, not yet: {label}: {w['target']}")
+        out.append(f"     Do it when {RESET_WHEN}")
+        if w.get("through"):
+            out.append(f"     Through: {_through(w['through'], owners)}. Warn them now")
+    waiting = [w for w in card.get("withheld", []) if not w.get("ready")]
+    if waiting:
         out.append(
             "   If the check does not clear it:"
             if (fc or {}).get("purpose") == "clear"
             else "   If the check is positive:"
         )
-        for w in card["withheld"]:
+        for w in waiting:
             act = acts.get(w.get("action_id"), {})
             shown = (
                 f"a credential for {w.get('target')}, not yet known"

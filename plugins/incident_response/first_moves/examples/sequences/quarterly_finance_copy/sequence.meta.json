@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "scenario_id": "quarterly_finance_copy",
+  "sequence_start": "2026-12-09T22:04:12Z",
+  "records": [
+    {
+      "file": "01_first_bastion_login.txt",
+      "evidence_window_end_offset_seconds": 0,
+      "available_offset_seconds": 0,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "02_stored_password_used.json",
+      "evidence_window_end_offset_seconds": 325,
+      "available_offset_seconds": 325,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "03_whole_tables_copied.txt",
+      "evidence_window_end_offset_seconds": 877,
+      "available_offset_seconds": 877,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "04_where_the_copy_went.txt",
+      "evidence_window_end_offset_seconds": 2568,
+      "available_offset_seconds": 2568,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    },
+    {
+      "file": "05_change_and_history_check.txt",
+      "evidence_window_end_offset_seconds": 3648,
+      "available_offset_seconds": 3648,
+      "availability_basis": "assumed",
+      "notes": "Available as soon as its evidence ends. Collection, detection and delivery delay is not modelled."
+    }
+  ]
+}
