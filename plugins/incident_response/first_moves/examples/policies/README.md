@@ -2,14 +2,14 @@
 
 `pack/policy.json` decides how First Moves turns an assessment into a
 recommendation. It is optional; with no file the defaults apply (floor `off`,
-unknown targets `contain_unless_protected`, block `24h`). Copy one of these over
+unknown targets `contain_unless_protected`, block `24h`, disruptive actions need `evidence`). Copy one of these over
 `policy.json` in your pack, or use it as a starting point.
 
 | File | Floor | Unknown targets | Use when |
 |---|---|---|---|
-| (default) `pack/policy.json` | off | contain unless protected | The model's confidence decides; anything not marked protected may be contained, marked "not in prep" |
+| (default) `pack/policy.json` | off | contain unless protected | No rule acts alone. High confidence and proof are both needed to isolate, take down or reset; anything not marked protected may be contained, marked "not in prep" |
 | `floors_host_telemetry.json` | host_telemetry | contain unless protected | You trust some rules enough to automate them, but only on host evidence |
-| `floors_any_match.json` | any_match | contain unless protected | Every alert source is host telemetry (the v0.1 behaviour) |
+| `floors_any_match.json` | any_match | contain unless protected | Every alert source is host telemetry. An outsider can trigger it with words in a URL otherwise |
 | `hold_for_lead.json` | off | hold for lead | Early adoption: nothing unknown is contained without the incident lead |
 | `postures.json` | off | hold for lead; contain unless protected in high alert | You want to be careful on normal days and faster when it matters |
 | `allowlist_only.json` | off | allowlist only | Owners have marked what is safe to contain; everything else is investigate |
@@ -38,10 +38,10 @@ been decided.
 contain_now` and `signal_origin: host_internal` does.
 
 - `off`: nothing by itself. The card notes that the rule is contain-on-sight,
-  and the model's high or lower confidence decides.
+  and the model's assessment and the other gates decide.
 - `host_telemetry`: the rule raises the card to contain when code parsed the
   alert as host telemetry (EDR, process or file events), even at lower
-  confidence or with no model. The card labels it "pack floor (automatable)".
+  confidence, with no model or without proof. The card labels it "pack floor (automatable)".
 - `any_match`: any keyword match raises it, whatever the source.
 
 A floor still respects protected targets, approvals, permitted actions and the

@@ -130,7 +130,7 @@ OPENAI_API_KEY=...         # both tiers
 ```
 
 **You need only one of them.** `EVENTMILL_LLM_PROVIDERS` names the providers a
-session may bind and defaults to all three; a provider whose key is absent is
+session may bind and defaults to all five; a provider whose key is absent is
 skipped at startup and reported as dormant, so setting one key and leaving the
 rest is a normal, working configuration. `connect` says which vendors bound and
 which did not.

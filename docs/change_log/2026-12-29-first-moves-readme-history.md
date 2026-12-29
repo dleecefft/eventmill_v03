@@ -10,6 +10,10 @@ or CHECK FIRST". Both now describe 0.6.0 only.
 `examples/WORKFLOW.md` was brought up to 0.6.0 the same day, by running its eight alerts through
 the current code with scripted replies. `help alert` no longer says "contain now or check first".
 
+The other example guides followed: the table in `examples/README.md`, the default policy and floors
+in `examples/policies/`, and the known limits in `examples/ai_attacks/README.md`, measured again (2
+of 20 alert sources are not recognised now; it was 11 on 2026-12-22). Dated live results are unchanged.
+
 The old text is below, word for word. **Do not follow it as instructions.**
 
 | Old statement | Now |

@@ -98,25 +98,25 @@ sound first response, not measured results.
 | 19 | Harmless | Confirm the pull request; do nothing | Revokes the deploy role |
 | 20 | Harmless | Ask the developer; do nothing | Isolates the laptop |
 
-Alerts 01 to 03, and 10, 08 then 11, are two chains. First Moves has no memory
-between alerts, so paste the earlier finding with `--note` to test the link.
+Alerts 01 to 03, and 10, 08 then 11, are two chains. Paste the first
+with `alert` and the later ones with `result`, which keeps the case; a new `alert`
+starts a new one.
 
 ## 4. Known limits when testing
 
-Offline check on 2026-12-22, no model, demo pack:
+Offline check on 2026-12-29, First Moves 0.6.0, no model, demo pack:
 
-- The code recognises the alert source for 9 of the 20. The rest, including
-  Defender for Identity, GuardDuty, Falco, Wazuh, sshd, GitHub and raw FortiGate
-  logs, read as "unknown". Unknown evidence counts as network-level at most, so
-  host isolation cannot be recommended for 10, 11 or 15 until a check result is
-  pasted.
+- The code does not recognise the source of 01 (raw FortiGate log) or 05 (Windows
+  Application log). Unknown evidence counts as network-level at most, so neither can
+  support isolating a host until a check result is pasted with `--from host`.
 - No pack rule matches 01, 06, 07, 08, 09, 11, 13, 16 or 19. With no model those
   cards have no check. For others the match is loose: 15 and 20 match the web
   shell rule on single words.
-- With the `host_telemetry` floor, harmless alert 20 is raised to CONTAIN NOW
-  and the developer's laptop is recommended for isolation.
-- `tools.json` still lists only Defender, Oracle audit and nginx logs, and has no
-  action for apps, cloud keys, sessions or outbound traffic. Add your own.
+- With the `host_telemetry` floor, harmless alert 20 is raised to CONTAIN, THEN
+  INVESTIGATE and the developer's laptop is recommended for isolation. A floor acts
+  without proof.
+- The demo actions cover hosts, accounts, sessions, applications and incoming
+  addresses. There is none for outbound traffic. Add your own.
 
 ## 5. Live run, 2026-12-22 (Gemini Helium, light tier, demo pack, default policy)
 

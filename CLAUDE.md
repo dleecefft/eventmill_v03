@@ -36,9 +36,9 @@ python -m framework.cli.shell            # run the shell (or the `eventmill` scr
 On Windows, prefix with `PYTHONIOENCODING=utf-8` — several scripts print ✓/✗ and
 will crash on cp1252 otherwise.
 
-**`validate_manifests.py` currently exits non-zero with 15 errors**, all
-`'stable' is not one of ['experimental','verified','core','deprecated']`. This is
-pre-existing: 15 of 16 manifests declare a `stability` value the schema does not
+**`validate_manifests.py` currently exits non-zero with 17 errors**. 15 are
+`'stable' is not one of ['experimental','verified','core','deprecated']`, and two are
+folders that are not plugins. This is pre-existing: 15 of 21 manifests declare a `stability` value the schema does not
 define. Because `stability` governs visibility and auto-invoke policy, remapping
 it is a behaviour decision, not a typo fix — do not widen the enum to silence it.
 Nothing in the build or deploy path runs the validator.
@@ -47,7 +47,7 @@ Nothing in the build or deploy path runs the validator.
 
 Three layers, described in `docs/specs/framework_architecture.md`:
 
-- **`framework/`** — CLI shell (`framework/cli/shell.py`, ~2350 lines, the entry point and
+- **`framework/`** — CLI shell (`framework/cli/shell.py`, ~5900 lines, the entry point and
   the place most wiring lives), session state in SQLite, LLM dispatch, artifact
   registry, plugin loader/executor, cloud abstraction.
 - **`plugins/<pillar>/<tool_name>/`** — self-describing analysis tools.
@@ -63,11 +63,11 @@ A plugin is a directory with `manifest.json`, `tool.py`, `schemas/`, and usually
 point under a **flat module name** (`eventmill_plugin_<pillar>_<tool>`) to avoid
 parent-package lookups, and pulls out the class the manifest names.
 
-Nothing is subclassed. `EventMillToolProtocol` is a `typing.Protocol`, and **14 of
-16 plugins define their own local `ToolResult` / `ValidationResult` dataclasses**
+Nothing is subclassed. `EventMillToolProtocol` is a `typing.Protocol`, and **19 of
+21 plugins define their own local `ToolResult` / `ValidationResult` dataclasses**
 rather than importing the framework's. That is deliberate isolation, not
 duplication to be refactored away. Only plugins needing `QueryHints` or
-`ArtifactRef` (`threat_intel_ingester`, `threat_report_analyzer`) import from
+`ArtifactRef` (seven, such as `threat_intel_ingester` and `first_moves`) import from
 `framework.plugins.protocol`. When editing a plugin, match the convention already
 in that file rather than normalizing it.
 

@@ -10,32 +10,31 @@ terminal (ttyd) on Cloud Run.
 
 ---
 
-## Where the work stands — 2026-09-14
+## Where the work stands — 2026-12-29
 
-Branch `llm_5`. **Five providers bind concurrently, a tool can be pointed at
-any of them, and the projector has been run across vendors.** Plan:
-`docs/specs/multi_provider_llm_clients.md` (Part 1, the framework) and
-`docs/specs/projector_three_vendor_run.md` (the demonstration, now through
-Stage E).
+Version 0.1.3, branch `first-moves-prototype`. **Five providers can bind
+concurrently, a tool can be pointed at any of them, and First Moves 0.6.0 is a
+beta**: no further changes to it until it has been tried in the real world and
+with other models. This section is current state only; how it got here is in
+`docs/change_log/`, and why is in `docs/adr/`. Provider plans:
+`docs/specs/multi_provider_llm_clients.md` (the framework) and
+`docs/specs/projector_three_vendor_run.md` (the cross-vendor run).
 
 | | State |
 |---|---|
-| Gemini, Anthropic, OpenAI clients | done; all six tier clients verified live on Cloud Run 2026-09-13 |
+| Gemini, Anthropic, OpenAI clients | done; both tiers of each answered a live ping 2026-12-29 on the models listed below, from a laptop. The current models have not been probed on Cloud Run |
 | `(provider_id, tier)` routing, no cross-vendor fallback | done |
 | `connect` binds every configured provider; `use <provider> [for <tool>]` | done |
 | `EVENTMILL_LLM_PROVIDERS` defaults to every known provider everywhere | done |
-| Daybreak Red + Blue as their own providers; `vendor` split from `provider_id` | done 2026-09-14 (`f84adfc`); **Red removed 2026-10-10**, Blue remains |
-| Daybreak **Red** probed + full projector run on Cloud Run | done 2026-09-14; provider removed 2026-10-10 |
-| Daybreak **Blue** | **replaced 2026-12-22 by `openai_cyber`** (next row). It was never called |
-| `openai_cyber`: an OpenAI key from a Daybreak-enabled project as its own provider | **registered 2026-12-22, never called** — UNVERIFIED until `providers probe openai_cyber` is run. Names `gpt-5.6-terra` / `gpt-5.6-sol` on `OPENAI_CYBER_API_KEY`: `openai` moved on 2026-12-29 to models that need Daybreak Red approval, these need Blue or Red (secret `eventmill-openai-cyber`). Daybreak is no longer a model alias: each request asks for it with `access_programs`, declared in the provider file. The old id `openai_daybreak_blue` is refused as unknown. Mount switch `EVENTMILL_MOUNT_OPENAI_CYBER` (lab deploys set 0) |
-| Adding a provider needs no code | **proven** — Red was the first provider added after the seam settled: one manifest, one secret, worked first time out. Swapping Red for e.g. Kimi 3 should need no code either (a vendor with its own SDK surface still needs a client) |
-| Daybreak Red access | ended — manifest, registry entries and default-list entries removed 2026-10-10. An `EVENTMILL_LLM_PROVIDERS` that still names `openai_daybreak_red` is now refused as unknown |
-| `anthropic_cyber`: the Anthropic CVP workspace key as its own provider | **registered 2026-10-27; operator confirmed 2026-10-27 that a projector run on it clears the cyber refusal that `anthropic` gets.** Both tiers answered a probe 2026-12-29 (`claude-sonnet-5-6`, `claude-opus-5-6`); its limits are inherited, not measured. Same models as `anthropic` on `ANTHROPIC_CYBER_API_KEY` (secret `eventmill-anthropic-cyber`). **The key must be created inside an approved CVP workspace**; a standard-workspace key does not get the adjustment. Selected deliberately with `use anthropic_cyber for <tool>`. Exists because the standard key's cyber classifier refused projector runs (`stop_reason: refusal`, `category=cyber`); the workspace adjustment is the reason it is separate. Mount switch `EVENTMILL_MOUNT_ANTHROPIC_CYBER` (lab deploys set 0) |
+| `vendor` split from `provider_id` | done |
+| `openai_cyber`: an OpenAI key from a Daybreak-enabled API project as its own provider | **never called**: it needs API access to Daybreak, which access through Codex does not give. Names `gpt-5.6-terra` / `gpt-5.6-sol` on `OPENAI_CYBER_API_KEY` (secret `eventmill-openai-cyber`), because the models `openai` uses need Daybreak Red approval and these need Blue or Red. Each request asks for the access with `access_programs`, declared in the provider file. Until a key is entitled, leave it out of `EVENTMILL_LLM_PROVIDERS`. Mount switch `EVENTMILL_MOUNT_OPENAI_CYBER` (lab deploys set 0). It replaced the `openai_daybreak_*` ids, which are refused as unknown |
+| Adding a provider needs no code | **proven** when the vendor already has a client: one manifest and one secret. A vendor with its own SDK surface still needs a client |
+| `anthropic_cyber`: the Anthropic CVP workspace key as its own provider | **working**: both tiers answered a live ping 2026-12-29, and a projector run on it cleared the cyber refusal that `anthropic` gets (2026-10-27). Its limits are inherited, not measured. Same models as `anthropic` on `ANTHROPIC_CYBER_API_KEY` (secret `eventmill-anthropic-cyber`). **The key must be created inside an approved CVP workspace**; a standard-workspace key does not get the adjustment. Selected deliberately with `use anthropic_cyber for <tool>`. Mount switch `EVENTMILL_MOUNT_ANTHROPIC_CYBER` (lab deploys set 0) |
 | Projector run record names provider **and** vendor, hashes the prompt (schema v5) | done |
 | Group summary: recurrence per provider, agreement across them | done |
-| **The live cross-vendor run (Stage E)** | done 2026-09-14 — Gemini 3.1 Pro vs Daybreak Red completed with very similar output; `openai` and `anthropic` worked; `summarize_run_group` worked. Qualitative sign-off: runs-per-vendor and the `stepstate-medium-2` score were not captured |
-| Group summary counts **provider ids**, not vendors | **latent overclaim**: `openai` and `openai_cyber` are both `vendor: openai`, so a route the two of them find would grade as two-provider agreement. Live while Red was bound, and again whenever `openai_cyber` or `anthropic_cyber` runs beside its standard sibling. Recommendation: grade on `model.vendor` (can only lower a grade). Recurrence stays per provider id |
-| ~~Probe Blue, then the Red/Blue A/B~~ | **retired, not deferred** — no Blue access, so the experiment that was to settle the grading row above will never run. Decide it on judgment: recommendation is to grade on `model.vendor` |
+| Cross-vendor projector run | done 2026-09-14 on earlier models; not repeated on the current ones |
+| Group summary counts **provider ids**, not vendors | **open, overclaims**: a route found by `anthropic` and `anthropic_cyber`, or by `openai` and `openai_cyber`, grades as two-provider agreement although each pair is one vendor. Recommendation: grade on `model.vendor` (can only lower a grade). Recurrence stays per provider id |
+| Checking a key or model | `providers probe` in the shell uses the real clients and is the release check. `scripts/probe_foundation_models.py` is a separate experiment that calls vendor APIs directly, including models Event Mill has no client for |
 | Does the agreement grade discriminate? | **open** — two independent vendors converging is also consistent with the prompt admitting few readings. Needs a flow map with ambiguous routes |
 
 **PDF page limits — fixed 2026-09-14, and how they work now:**
@@ -89,13 +88,13 @@ things that run exposed:
    `_parse_flag_payload` uses `shlex.split` in POSIX mode, so the path arrives
    as `C:Usersdleecemap.json` and the tool reports `ARTIFACT_UNREADABLE` naming
    the mangled path. Quote it, or use forward slashes. Unfixed.
-2. **`validate_manifests.py` exits non-zero on 16 pre-existing errors** — 15
-   `stability` values the schema does not define, plus a capability-namespace
-   pattern that rejects underscores. Both are behaviour decisions, not typos;
-   nothing in the build or deploy path runs the validator.
+2. **`validate_manifests.py` exits non-zero on 17 known errors** — 15
+   `stability` values the schema does not define, plus two folders that are not
+   plugins (`examples`, `postures`). The stability values are a behaviour
+   decision, not a typo; nothing in the build or deploy path runs the validator.
 
-Read `docs/change_log/` newest-first for how any of it got that way; the
-entries dated 2026-09-14 are this thread.
+Read `docs/change_log/README.md` for how any of it got that way. It starts with
+the lessons summary and the current decision records.
 
 ---
 
@@ -119,20 +118,20 @@ python scripts/generate_tool_catalog.py  # regenerate the tool catalog
 Run the shell locally: `python -m framework.cli.shell` (or the `eventmill`
 console script).
 
-Verified as of 2026-09-14: `pytest` (**1095 passing**, 0 skipped, 0 xfailed) and
-`validate_schemas.py` (34 valid) both run. `ruff`, `black` and `mypy` are in the
-`dev` extra but are still **not installed** in the environment this was checked
-from, so a clean lint remains unconfirmed — install with
-`pip install -e ".[dev]"` before claiming one.
+Verified 2026-12-29: `pytest` (**3056 passing**, 4 skipped) and
+`validate_schemas.py` (42 valid). `ruff check .` runs and reports about 2,600
+existing findings, so compare counts before and after a change instead of
+expecting a clean run. `mypy` was not installed in the environment this was
+checked from.
 
 On Windows, prefix the `scripts/` validators with `PYTHONIOENCODING=utf-8`;
 they print ✓/✗ and crash on cp1252 otherwise. The same trap applies to reading
 any repo JSON or Markdown from Python — pass `encoding="utf-8"` explicitly, or
 em dashes come back as mojibake and you will "fix" a file that was fine.
 
-> **`validate_manifests.py` currently exits non-zero with 15 errors**, all
+> **`validate_manifests.py` currently exits non-zero**. 15 of its 17 errors are
 > `'stable' is not one of ['experimental','verified','core','deprecated']`.
-> This is pre-existing and unrelated to any recent change: 15 of 16 manifests
+> This is pre-existing and unrelated to any recent change: 15 of 21 manifests
 > declare `stability: "stable"`, which is not a defined level. Per
 > `tool_plugin_spec.md`, `stability` governs visibility and auto-invoke policy,
 > so mapping it to `verified` or `core` is a behaviour decision, not a typo fix.
@@ -173,23 +172,25 @@ and imports no vendor SDK — `tests/framework/test_provider_seam.py` enforces
 that with an `ast` walk over its imports. Adding a provider means a new file
 under `clients/` and a new manifest under `providers/`, and nothing else.
 
-**Three providers are implemented and any combination can be bound at once**
-(2026-09-14). Plan: `docs/specs/multi_provider_llm_clients.md`.
+**Three clients serve five providers, and any combination can be bound at once.**
+Plan: `docs/specs/multi_provider_llm_clients.md`.
 
 | Provider | light | heavy | Key env var(s) | Input | Output |
 |---|---|---|---|---|---|
 | `gcp_gemini` | `gemini-helium` | `gemini-4-carbon` | `GEMINI_FLASH_API_KEY`, `GEMINI_PRO_API_KEY` | 1,048,576 | 65,536 |
 | `anthropic` | `claude-sonnet-5-6` | `claude-opus-5-6` | `ANTHROPIC_API_KEY` | 1,000,000 | 128,000 |
 | `openai` | `gpt-6.2-sol` | `gpt-6.3-astra` | `OPENAI_API_KEY` | 922,000 | 128,000 |
+| `anthropic_cyber` | `claude-sonnet-5-6` | `claude-opus-5-6` | `ANTHROPIC_CYBER_API_KEY` | 1,000,000 | 128,000 |
+| `openai_cyber` | `gpt-5.6-terra` | `gpt-5.6-sol` | `OPENAI_CYBER_API_KEY` | 400,000 | 128,000 |
 
 Each provider's manifest under `framework/llm/providers/` is the single source
 of truth for its model ids, token limits, accepted thinking levels and
-capabilities; do not hardcode any of them elsewhere. **The three do not share
+capabilities; do not hardcode any of them elsewhere. **They do not share
 numbers** — Anthropic and OpenAI cap output at 128,000 against Gemini's 65,536,
 so anything that reads one provider's limits for another is wrong.
 
 Only Gemini splits keys by tier, so bulk Flash work cannot consume Pro quota;
-the other two issue one key per account.
+the others read one key for both tiers.
 
 `EVENTMILL_LLM_PROVIDERS` (space-separated) names which providers a session may
 bind; every deploy path and `.env.example` default it to **every known
@@ -205,7 +206,7 @@ vendors; anything comparing two models counts providers. `anthropic` and
 two opinions, so agreement between them is not evidence. `openai_cyber` names
 older models than `openai` (`gpt-5.6-terra` / `gpt-5.6-sol`), because the newer
 ones need a higher Daybreak approval: two models, still one vendor. **A mounted
-key is not a bound provider** — but with all three named,
+key is not a bound provider** — but with every provider named,
 a *real* key is, which is the point: adopting a vendor is a secret version and
 a restart, with no variable to remember. A list that leaves a provider out also
 leaves its key unmounted (`deploy-cloudrun-secrets.sh`), so adding one then
